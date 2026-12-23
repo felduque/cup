@@ -1,0 +1,140 @@
+name: commerce-reliability
+
+x-db-env: &db-env
+  DATABASE_URL: postgres://crp_app:${DB_PASSWORD:?set a hex DB_PASSWORD}@db:5432/crp
+  APP_URL: ${APP_URL:?set APP_URL}
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+  DATA_KEY: ${DATA_KEY:?set a 64-character hex DATA_KEY}
+  NODE_ENV: production
+
+x-app-env: &app-env
+  <<: *db-env
+  SMTP_URL: ${SMTP_URL:?set SMTP_URL}
+  MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM}
+  ARTIFACT_DIR: /data
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  AWS_REGION: ${AWS_REGION:-}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  AWS_EC2_METADATA_DISABLED: "true"
+
+x-build: &build
+  context: .
+  dockerfile: infra/docker/Dockerfile
+  target: service
+
+x-process: &process
+  init: true
+  restart: unless-stopped
+  read_only: true
+  user: "1000:1000"
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+  cpus: 0.60
+  mem_limit: 384m
+  pids_limit: 96
+
+x-service: &service
+  <<: *process
+  build: *build
+  networks: [data, outbound]
+  depends_on:
+    db: {condition: service_healthy}
+
+services:
+  db:
+    image: postgres:18-alpine
+    networks: [data]
+    restart: unless-stopped
+    cpus: 0.75
+    mem_limit: 768m
+    environment:
+      POSTGRES_DB: crp
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD:?set a hex DB_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql
+      - ./infra/docker/init-db.sql:/docker-entrypoint-initdb.d/10-crp.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "crp"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
+  migrate:
+    <<: *service
+    profiles: [ops]
+    networks: [data]
+    restart: "no"
+    environment: *db-env
+    command: ["node", "--import", "tsx", "packages/database/migrate.ts"]
+
+  api:
+    <<: *service
+    environment:
+      <<: *app-env
+      HOST: 0.0.0.0
+      PORT: "4300"
+    ports: ["127.0.0.1:${CRP_PORT:-4300}:4300"]
+    volumes: [evidence:/data:ro]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4300/health').then(r=>process.exit(+!r.ok))"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+
+  browser:
+    <<: *process
+    build:
+      <<: *build
+      target: browser
+    network_mode: none
+    # Chromium's namespace sandbox calls chroot during zygote initialization.
+    cap_add: [SYS_CHROOT]
+    security_opt:
+      - "no-new-privileges:true"
+      - seccomp=./.local/docker/seccomp.json
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    shm_size: 256m
+    cpus: 1.5
+    mem_limit: 1536m
+    pids_limit: 192
+    volumes: [ipc:/ipc]
+    healthcheck:
+      test: ["CMD", "test", "-S", "/ipc/browser.sock"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  worker:
+    <<: *service
+    command: ["node", "--import", "tsx", "apps/worker/main.ts"]
+    environment:
+      <<: *app-env
+      CRP_STAGING_ORIGINS: ${CRP_STAGING_ORIGINS:-}
+      CRP_WORKER_PROBE: "1"
+      CONCURRENCY: ${CONCURRENCY:-1}
+      HISTORY_DAYS: ${HISTORY_DAYS:-90}
+      SUCCESS_DAYS: ${SUCCESS_DAYS:-3}
+      ERROR_DAYS: ${ERROR_DAYS:-14}
+    depends_on:
+      db: {condition: service_healthy}
+      browser: {condition: service_healthy}
+    volumes: [evidence:/data, ipc:/ipc:ro]
+    stop_grace_period: 140s
+    healthcheck:
+      test: ["CMD", "node", "-e", "const last=Number(require('node:fs').readFileSync('/tmp/crp-worker-ready','utf8'));process.exit(Date.now()-last<180000?0:1)"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+
+networks:
+  data: {internal: true}
+  outbound: {}
+volumes:
+  database: {}
+  evidence: {}
+  ipc: {}

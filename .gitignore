@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+.env
+.env.*
+!.env.example
+.local/
+.atl/
+odd/tasks/
+*.tsbuildinfo
+coverage/
+test-results/
+.DS_Store

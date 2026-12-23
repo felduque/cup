@@ -1,0 +1,111 @@
+const paths: Record<string, unknown> = {};
+for (const route of [
+	"GET health",
+	"GET ready",
+	"GET openapi.json",
+	"GET api/me",
+	"POST api/workspaces name",
+	...[
+		"sign-in/email email,password",
+		"sign-up/email name,email,password",
+		"sign-out",
+		"request-password-reset email,redirectTo",
+		"reset-password token,newPassword",
+		"update-user name",
+	].map((x) => `POST api/auth/${x}`),
+	...[
+		"GET overview",
+		"GET runs/{id}",
+		"GET artifacts/{id}",
+		"GET incidents/{id}",
+		"POST settings name,failures,recoveries,concurrency,minMinutes,muteUntil,maintenanceStart,maintenanceEnd",
+		"POST members email,role",
+		"POST stores name,url,timezone,environment,active,origins,assets",
+		"POST stores/{id} name,url,timezone,environment,active,origins,assets",
+		"POST stores/{id}/archive",
+		"POST domains/{id}/verify",
+		"POST journeys storeId,name,description,active,minutes,definition",
+		"POST journeys/{id} storeId,name,description,active,minutes,definition",
+		"POST journeys/{id}/run until",
+		"POST runs/{id}/cancel",
+		"POST incidents/{id}/ack",
+		"POST channels kind,target,token",
+		"POST channels/{id}/test",
+		"POST secrets name,value",
+	].map((s) => s.replace(" ", " api/w/{workspace}/")),
+]) {
+	const [method, path, fields] = route.split(" ");
+	paths[`/${path}`] = {
+		[method.toLowerCase()]: {
+			summary: `${method} ${path}`,
+			security:
+				path.startsWith("api/w") || path === "api/me" ? [{ session: [] }] : [],
+			parameters: [...path.matchAll(/\{(\w+)\}/g)].map((m) => ({
+				name: m[1],
+				in: "path",
+				required: true,
+				schema: { type: "string", format: "uuid" },
+			})),
+			requestBody: fields
+				? {
+						content: {
+							"application/json": {
+								schema: {
+									type: "object",
+									properties: Object.fromEntries(
+										fields
+											.split(",")
+											.map((k) => [
+												k,
+												["origins", "assets"].includes(k)
+													? { type: "array", items: { type: "string" } }
+													: {
+															type:
+																k === "definition"
+																	? "object"
+																	: k === "active"
+																		? "boolean"
+																		: [
+																					"minutes",
+																					"minMinutes",
+																					"concurrency",
+																					"failures",
+																					"recoveries",
+																				].includes(k)
+																			? "integer"
+																			: "string",
+														},
+											]),
+									),
+								},
+							},
+						},
+					}
+				: undefined,
+			responses: {
+				"200": {
+					description: path.startsWith("api/w/")
+						? "Workspace-scoped result (see docs/planning/contracts.md)"
+						: "Success",
+				},
+				default: {
+					description: "Invalid input, permission, conflict or service error",
+				},
+			},
+		},
+	};
+}
+export const openapi = {
+	openapi: "3.1.0",
+	info: { title: "Commerce Reliability", version: "1.0.0" },
+	paths,
+	components: {
+		securitySchemes: {
+			session: {
+				type: "apiKey",
+				in: "cookie",
+				name: "better-auth.session_token",
+			},
+		},
+	},
+};

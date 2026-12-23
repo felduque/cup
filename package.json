@@ -1,0 +1,49 @@
+{
+	"name": "commerce-reliability",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@10.34.10",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"api": "tsx apps/api/main.ts",
+		"worker": "tsx apps/worker/main.ts",
+		"migrate": "tsx packages/database/migrate.ts",
+		"dev": "tsx infra/scripts/local.ts",
+		"build": "next build apps/web --webpack",
+		"lint": "biome lint apps/api apps/worker apps/web/app apps/web/next.config.mjs apps/web/tsconfig.json packages tests infra/scripts",
+		"typecheck": "tsc --noEmit",
+		"test": "tsx --test tests/*.test.ts",
+		"integration": "tsx --test --test-concurrency=1 tests/auth.ts tests/integration.ts tests/background.ts",
+		"e2e": "tsx --test tests/e2e.ts",
+		"bench": "tsx tests/bench.ts"
+	},
+	"dependencies": {
+		"@aws-sdk/client-s3": "3.1195.0",
+		"better-auth": "1.7.31",
+		"express": "5.3.0",
+		"ipaddr.js": "2.5.0",
+		"next": "16.5.3",
+		"nodemailer": "10.6.10",
+		"pg": "8.23.1",
+		"playwright": "1.66.1",
+		"react": "19.3.1",
+		"react-dom": "19.3.1",
+		"tsx": "4.23.16",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.11",
+		"@types/express": "5.0.6",
+		"@types/node": "24.19.5",
+		"@types/nodemailer": "8.0.2",
+		"@types/pg": "8.23.1",
+		"@types/react": "19.3.4",
+		"@types/react-dom": "19.3.0",
+		"@types/smtp-server": "3.5.13",
+		"embedded-postgres": "18.7.0-beta.19",
+		"smtp-server": "3.23.0",
+		"typescript": "5.9.3"
+	}
+}

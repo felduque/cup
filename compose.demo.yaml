@@ -1,0 +1,47 @@
+name: commerce-reliability-demo
+
+x-demo: &demo
+  NODE_ENV: test
+  APP_URL: http://127.0.0.1:${CRP_PORT:-4300}
+  CRP_TEST_STORE: "1"
+  SMTP_URL: smtp://mail:1025
+  MAIL_FROM: demo@example.test
+  S3_BUCKET: ""
+  S3_ENDPOINT: ""
+  AWS_REGION: ""
+  AWS_ACCESS_KEY_ID: ""
+  AWS_SECRET_ACCESS_KEY: ""
+
+services:
+  migrate:
+    environment:
+      NODE_ENV: test
+      APP_URL: http://127.0.0.1:${CRP_PORT:-4300}
+  api:
+    build: {target: demo}
+    environment: *demo
+    volumes: [./.local/docker/store:/demo:ro]
+    depends_on:
+      mail: {condition: service_healthy}
+  worker:
+    build: {target: demo}
+    environment:
+      <<: *demo
+      CRP_BROWSER_IPC: "1"
+      CRP_STAGING_ORIGINS: ""
+    command: ["node", "--import", "tsx", "infra/scripts/container-demo.mjs", "worker"]
+    volumes: [./.local/docker/store:/demo:ro]
+    depends_on:
+      mail: {condition: service_healthy}
+  mail:
+    image: axllent/mailpit:v1.35.1
+    ports: ["127.0.0.1:4323:8025"]
+    networks: [outbound]
+    restart: unless-stopped
+    cpus: 0.25
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
