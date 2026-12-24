@@ -2,7 +2,7 @@
 
 Run a monitored shopping path against a disposable storefront. This is a **local MVP**, not a public deployment. No Git setup, VPS access, real payments or production accounts are required.
 
-The [Docker demo](docs/deployment/local.md#docker-demo) passed local acceptance. **Not ready for production:** [one failing stored-revision regression](docs/planning/acceptance.md#open-blocker-invalid-stored-definition) and external staging validation remain open. Use only a fresh isolated environment.
+The original [Docker demo](docs/deployment/local.md#docker-demo) passed local acceptance. The [1.1A execution foundation](docs/planning/mvp-01-1a.md) fixes the stored-revision regression and requires migration 002. **Not ready for production:** check the [acceptance record](docs/planning/mvp-01-1a-acceptance.md) and rehearse recovery before any rollout. Use only a fresh isolated environment.
 
 ## Docker demo
 
@@ -46,8 +46,8 @@ pnpm test
 pnpm integration
 pnpm e2e
 pnpm bench
-# Additional negative test: currently fails for a legacy revision.
-pnpm exec tsx --test tests/legacy-dispatch.ts
+node --test tests/capacity.test.mjs
+node --import tsx --test tests/execution-bench.ts
 ```
 
-[Progress and limitations](docs/planning/mvp-01.md) · [Architecture](docs/architecture/overview.md) · [Security](docs/architecture/security.md) · [Testing](docs/testing/strategy.md) · [Deployment prerequisites](docs/deployment/production.md)
+[Progress and limitations](docs/planning/mvp-01-1a-acceptance.md) · [Architecture](docs/architecture/overview.md) · [Security](docs/architecture/security.md) · [Testing](docs/testing/strategy.md) · [Deployment prerequisites](docs/deployment/production.md)
