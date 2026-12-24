@@ -3,6 +3,7 @@
 import {numberValue} from "../lib/format";
 import {Card, EmptyState, ErrorState, Icon, LoadingState, Notice, PageHeader, statusTone} from "../lib/ui";
 import {useApp} from "./context";
+import {OperationalPanels} from "./monitoring";
 import {FilterBar, IncidentTable, MetricGrid, RunTable, TrendChart} from "./shared";
 
 export function DashboardView() {
@@ -88,6 +89,7 @@ export function DashboardView() {
         <>
           <MetricGrid metrics={metrics} />
           <p className="metric-note">{t("dashboard.measuredNote")}</p>
+          <OperationalPanels />
           <div className="split-grid split-grid-wide">
             <TrendChart series={metrics.series} />
             <Card title={t("dashboard.worst")} description={t("dashboard.worstHint")}>

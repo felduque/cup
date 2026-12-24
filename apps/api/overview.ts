@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Tx } from "../../packages/database/index.ts";
 import { verified } from "../../packages/database/queue.ts";
+import { readModels } from "./monitoring.ts";
 const filters = z.object({
 	days: z.coerce
 		.number()
@@ -82,23 +83,13 @@ export async function overview(c: Tx, w: string, query: unknown, role: string) {
 		)
 	).rows[0];
 	// Coverage follows intended time, not execution filters or queue admission.
-	// Clip compact missed ranges to the requested window without expanding them.
-	const coverage = (
-		await c.query(
-			`with intent as (
-		select o.reason,e.status, o.slot_count-greatest(0,ceil(extract(epoch from
-			(now()-make_interval(days=>$2::int)-o.intended_at))/(60*o.minutes))) slots
-		from occurrences o join journeys j on j.id=o.journey_id
-		left join executions e on e.id=o.execution_id
-		where o.workspace_id=$1 and ($3::uuid is null or j.store_id=$3)
-			and ($4::uuid is null or j.id=$4) and o.intended_at<=now()
-			and o.intended_at+make_interval(mins=>(o.slot_count-1)*o.minutes)>=now()-make_interval(days=>$2::int))
-		select (100.0*count(*) filter(where status in ('PASSED','FAILED','TIMED_OUT'))
-			/nullif(sum(slots),0))::float coverage from intent`,
-			params.slice(0, 4),
-		)
-	).rows[0];
-	metrics.coverage = coverage.coverage;
+	// The requested window clips compact missed ranges without expanding them.
+	const { monitoring, consumption } = await readModels(c, w, {
+		days: f.days,
+		store: f.store,
+		journey: f.journey,
+	});
+	metrics.coverage = monitoring.coverage;
 	metrics.series ??= [];
 	metrics.worst ??= [];
 	metrics.active_stores = stores.filter((s) => s.active).length;
@@ -117,5 +108,7 @@ export async function overview(c: Tx, w: string, query: unknown, role: string) {
 		secrets,
 		members,
 		metrics,
+		monitoring,
+		consumption,
 	};
 }

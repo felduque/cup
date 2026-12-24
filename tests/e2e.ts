@@ -108,6 +108,11 @@ test("visual checkout monitor, incident and automatic recovery", {
 		await visit("dashboard");
 		await page.reload();
 		await page
+			.getByText("Operational signals", { exact: true })
+			.first()
+			.waitFor();
+		await page.getByText("Consumption", { exact: true }).first().waitFor();
+		await page
 			.getByText(/^50(?:\.0+)?%$/)
 			.first()
 			.waitFor();
