@@ -21,10 +21,11 @@ function reason(error: Problem) {
 	return "SKIPPED";
 }
 
-async function scheduleOne() {
+async function scheduleOne(journeyId: string) {
 	return tx(async (c) => {
 		const due = (
-			await c.query(`
+			await c.query(
+				`
 			select p.journey_id,j.workspace_id,j.revision,p.minutes,p.next_at::text first_at,
 				(p.invalid_revision=j.revision or v.journey_id is null) quarantined, p.minutes<w.min_minutes restricted,
 				now() between w.maintenance_start and w.maintenance_end maintenance,
@@ -32,9 +33,10 @@ async function scheduleOne() {
 			from schedules p join journeys j on j.id=p.journey_id
 			left join versions v on v.journey_id=j.id and v.revision=j.revision
 			join stores s on s.id=j.store_id join workspaces w on w.id=j.workspace_id
-			where p.next_at<=now() and j.active and s.active and not s.archived
-			order by w.last_dispatch nulls first,p.next_at,p.journey_id
-			limit 1 for update of w,j,s,p skip locked`)
+			where p.journey_id=$1 and p.next_at<=now() and j.active and s.active and not s.archived
+			for update of w,j,s,p skip locked`,
+				[journeyId],
+			)
 		).rows[0];
 		if (!due) return false;
 		const { journey_id: id, workspace_id: workspace, minutes, missed } = due;
@@ -90,7 +92,26 @@ async function scheduleOne() {
 }
 
 export async function dispatch(limit = batchSize) {
+	// Rank once, not once per admission. These are hints only: another scheduler may
+	// advance the cursor before scheduleOne takes the locks and rechecks eligibility.
+	const candidates = await tx(
+		async (c) =>
+			(
+				await c.query(
+					`select p.journey_id
+		from schedules p join journeys j on j.id=p.journey_id
+		join stores s on s.id=j.store_id join workspaces w on w.id=j.workspace_id
+		where p.next_at<=now() and j.active and s.active and not s.archived
+		order by row_number() over(partition by w.id order by p.next_at,p.journey_id),
+			w.last_dispatch nulls first,p.next_at,p.journey_id limit $1`,
+					[limit * 2],
+				)
+			).rows,
+	);
 	let processed = 0;
-	while (processed < limit && (await scheduleOne())) processed++;
+	for (const row of candidates) {
+		if (await scheduleOne(row.journey_id)) processed++;
+		if (processed === limit) break;
+	}
 	return processed;
 }

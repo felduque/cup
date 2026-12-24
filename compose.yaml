@@ -1,16 +1,20 @@
 name: commerce-reliability
 
-x-db-env: &db-env
+x-runtime: &runtime
   DATABASE_URL: postgres://crp_app:${DB_PASSWORD:?set a hex DB_PASSWORD}@db:5432/crp
   APP_URL: ${APP_URL:?set APP_URL}
-  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
-  DATA_KEY: ${DATA_KEY:?set a 64-character hex DATA_KEY}
   NODE_ENV: production
 
-x-app-env: &app-env
-  <<: *db-env
+x-db-env: &db-env
+  <<: *runtime
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+  DATA_KEY: ${DATA_KEY:?set a 64-character hex DATA_KEY}
+
+x-mail: &mail
   SMTP_URL: ${SMTP_URL:?set SMTP_URL}
   MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM}
+
+x-storage: &storage
   ARTIFACT_DIR: /data
   S3_BUCKET: ${S3_BUCKET:-}
   S3_ENDPOINT: ${S3_ENDPOINT:-}
@@ -74,8 +78,9 @@ services:
 
   api:
     <<: *service
+    stop_grace_period: 30s
     environment:
-      <<: *app-env
+      <<: [*db-env, *mail, *storage]
       HOST: 0.0.0.0
       PORT: "4300"
     ports: ["127.0.0.1:${CRP_PORT:-4300}:4300"]
@@ -91,6 +96,7 @@ services:
     build:
       <<: *build
       target: browser
+    command: ["node", "packages/automation-engine/browser.mjs", "${WORKER_SLOTS:-1}"]
     network_mode: none
     # Chromium's namespace sandbox calls chroot during zygote initialization.
     cap_add: [SYS_CHROOT]
@@ -111,12 +117,17 @@ services:
 
   worker:
     <<: *service
-    command: ["node", "--import", "tsx", "apps/worker/main.ts"]
+    command: ["node", "--import", "tsx", "apps/worker/main.ts", "execution"]
     environment:
-      <<: *app-env
+      <<: [*runtime, *storage]
+      DATA_KEY: ${DATA_KEY:?set a 64-character hex DATA_KEY}
+      CRP_ROLE: execution
       CRP_STAGING_ORIGINS: ${CRP_STAGING_ORIGINS:-}
       CRP_WORKER_PROBE: "1"
+      WORKER_SLOTS: ${WORKER_SLOTS:-1}
       CONCURRENCY: ${CONCURRENCY:-1}
+      EXECUTION_POLL_MS: ${EXECUTION_POLL_MS:-1000}
+      RECONCILE_INTERVAL_MS: ${RECONCILE_INTERVAL_MS:-2000}
       HISTORY_DAYS: ${HISTORY_DAYS:-90}
       SUCCESS_DAYS: ${SUCCESS_DAYS:-3}
       ERROR_DAYS: ${ERROR_DAYS:-14}
@@ -126,10 +137,74 @@ services:
     volumes: [evidence:/data, ipc:/ipc:ro]
     stop_grace_period: 140s
     healthcheck:
-      test: ["CMD", "node", "-e", "const last=Number(require('node:fs').readFileSync('/tmp/crp-worker-ready','utf8'));process.exit(Date.now()-last<180000?0:1)"]
+      test: ["CMD", "node", "-e", "const last=Number(require('node:fs').readFileSync('/tmp/crp-execution-ready','utf8'));process.exit(Date.now()-last<180000?0:1)"]
       interval: 15s
       timeout: 6s
       retries: 5
+
+  scheduler:
+    <<: *service
+    networks: [data]
+    cpus: 0.15
+    mem_limit: 128m
+    pids_limit: 48
+    stop_grace_period: 30s
+    command: ["node", "--import", "tsx", "apps/worker/main.ts", "scheduler"]
+    environment:
+      <<: *runtime
+      DRAIN_TIMEOUT_MS: 20000
+      CRP_ROLE: scheduler
+      CRP_WORKER_PROBE: "1"
+      SCHEDULE_INTERVAL_MS: ${SCHEDULE_INTERVAL_MS:-1000}
+      SCHEDULE_BATCH: ${SCHEDULE_BATCH:-25}
+    healthcheck:
+      test: ["CMD", "node", "-e", "const last=Number(require('node:fs').readFileSync('/tmp/crp-scheduler-ready','utf8'));process.exit(Date.now()-last<60000?0:1)"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+
+  notification:
+    <<: *service
+    cpus: 0.20
+    mem_limit: 160m
+    pids_limit: 64
+    stop_grace_period: 30s
+    command: ["node", "--import", "tsx", "apps/worker/main.ts", "notification"]
+    environment:
+      <<: [*runtime, *mail]
+      DATA_KEY: ${DATA_KEY:?set a 64-character hex DATA_KEY}
+      DRAIN_TIMEOUT_MS: 20000
+      CRP_ROLE: notification
+      CRP_WORKER_PROBE: "1"
+      DELIVERY_INTERVAL_MS: ${DELIVERY_INTERVAL_MS:-1000}
+    healthcheck:
+      test: ["CMD", "node", "-e", "const last=Number(require('node:fs').readFileSync('/tmp/crp-notification-ready','utf8'));process.exit(Date.now()-last<120000?0:1)"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+
+  retention:
+    <<: *service
+    cpus: 0.25
+    mem_limit: 192m
+    pids_limit: 64
+    stop_grace_period: 60s
+    command: ["node", "--import", "tsx", "apps/worker/main.ts", "retention"]
+    environment:
+      <<: [*runtime, *storage]
+      DRAIN_TIMEOUT_MS: 50000
+      CRP_ROLE: retention
+      CRP_WORKER_PROBE: "1"
+      RETENTION_INTERVAL_MS: ${RETENTION_INTERVAL_MS:-60000}
+      HISTORY_DAYS: ${HISTORY_DAYS:-90}
+      SUCCESS_DAYS: ${SUCCESS_DAYS:-3}
+      ERROR_DAYS: ${ERROR_DAYS:-14}
+    volumes: [evidence:/data]
+    healthcheck:
+      test: ["CMD", "node", "-e", "const last=Number(require('node:fs').readFileSync('/tmp/crp-retention-ready','utf8'));process.exit(Date.now()-last<180000?0:1)"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
 
 networks:
   data: {internal: true}

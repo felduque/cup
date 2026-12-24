@@ -47,7 +47,7 @@ const EXIT_USAGE = 2;
 const SECONDS_PER_DAY = 86400;
 const HOURS_PER_MONTH = 720;
 const BYTES_PER_GB = 1e9;
-const LOOP_SLEEP_SECONDS = 1; // apps/worker/main.ts delays 1000 ms per tick
+const LOOP_SLEEP_SECONDS = 1; // Historical 8b95900 baseline, not 1.1A idle polling.
 const LEASE_PULSE_OPS_PER_SECOND = 1; // apps/worker/loop.ts renews every 1000 ms
 const DAYS_PER_MONTH = 30;
 const MAX_RETRIES = 3;
@@ -813,7 +813,7 @@ function assumptions(config, s) {
 			LOOP_SLEEP_SECONDS,
 			"seconds/run",
 			"theoretical",
-			"Worker tick sleeps one second per logical run, so a slot is held longer than browser time.",
+			"Historical baseline: worker tick sleeps one second per logical run; 1.1A polls when idle.",
 		),
 		leasePulseOpsPerSecond: fact(
 			LEASE_PULSE_OPS_PER_SECOND,

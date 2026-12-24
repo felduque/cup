@@ -56,9 +56,12 @@ test("concurrent scheduling, admission and fenced execution", async (t) => {
 		"6",
 	);
 	const owners = Array.from({ length: 6 }, () => crypto.randomUUID());
-	const claims = (await Promise.all(owners.map((id) => claim(id, 0)))).filter(
-		(x) => x !== undefined,
-	);
+	const competing = await Promise.all(owners.map(() => claim(owners[0], 0)));
+	assert.equal(competing.filter(Boolean).length, 1);
+	const claims = [
+		...competing,
+		...(await Promise.all(owners.map((id) => claim(id, 0)))),
+	].filter((x) => x !== undefined);
 	assert.equal(claims.length, 2);
 	assert.equal(new Set(claims.map((c) => c.workspace_id)).size, 2);
 	assert.equal(await claim(owners[0], 0), undefined);
@@ -179,4 +182,66 @@ test("concurrent scheduling, admission and fenced execution", async (t) => {
 	).rows[0];
 	assert.ok(Number(after.used_ms) > 1);
 	assert.equal(Number(after.pending_ms), 0);
+	await db.query("update schedules set next_at=now()+interval '1 day'");
+	async function checkOmission(expected: string) {
+		await db.query(
+			"update schedules set next_at=clock_timestamp() where journey_id=$1",
+			[a.ids[0]],
+		);
+		assert.equal(await dispatch(1), 1);
+		const row = (
+			await db.query(
+				`select reason,execution_id from occurrences
+			where journey_id=$1 order by intended_at desc limit 1`,
+				[a.ids[0]],
+			)
+		).rows[0];
+		assert.deepEqual(row, { reason: expected, execution_id: null });
+	}
+	await db.query(
+		`update workspaces set maintenance_start=now()-interval '1 minute',
+		maintenance_end=now()+interval '1 hour' where id=$1`,
+		[a.w],
+	);
+	await checkOmission("MAINTENANCE");
+	await db.query(
+		"update workspaces set maintenance_start=null,maintenance_end=null where id=$1",
+		[a.w],
+	);
+	await api.post(a.run(0));
+	await checkOmission("OVERLAP");
+	const running = await claim(owners[1]);
+	assert.ok(running);
+	await api.post(`/w/${a.w}/runs/${running.id}/cancel`);
+	await perform(running);
+	assert.deepEqual(
+		(
+			await db.query("select status,attempts from executions where id=$1", [
+				running.id,
+			])
+		).rows,
+		[{ status: "CANCELLED", attempts: 0 }],
+	);
+	await db.query(
+		"update domains set verified_at=null where store_id=(select store_id from journeys where id=$1)",
+		[a.ids[0]],
+	);
+	await checkOmission("VERIFICATION_EXPIRED");
+	// Cleanup must leave headroom for other database users between batches.
+	await db.query(
+		`insert into executions(workspace_id,store_id,journey_id,revision,kind,device,snapshot,status,queued_at,finished_at)
+		select workspace_id,store_id,id,revision,'MANUAL','desktop','{}','CANCELLED',
+			now()-interval '100 days',now()-interval '100 days' from journeys cross join generate_series(1,101)
+		where id=$1`,
+		[a.ids[0]],
+	);
+	await h.clean();
+	assert.equal(
+		(
+			await db.query(
+				"select id from executions where finished_at<now()-interval '90 days'",
+			)
+		).rowCount,
+		1,
+	);
 });

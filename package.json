@@ -9,13 +9,17 @@
 	"scripts": {
 		"api": "tsx apps/api/main.ts",
 		"worker": "tsx apps/worker/main.ts",
+		"execution": "tsx apps/worker/main.ts execution",
+		"scheduler": "tsx apps/worker/main.ts scheduler",
+		"notification": "tsx apps/worker/main.ts notification",
+		"retention": "tsx apps/worker/main.ts retention",
 		"migrate": "tsx packages/database/migrate.ts",
 		"dev": "tsx infra/scripts/local.ts",
 		"build": "next build apps/web --webpack",
 		"lint": "biome lint apps/api apps/worker apps/web/app apps/web/next.config.mjs apps/web/tsconfig.json packages tests infra/scripts",
 		"typecheck": "tsc --noEmit",
 		"test": "tsx --test tests/*.test.ts",
-		"integration": "tsx --test --test-concurrency=1 tests/auth.ts tests/integration.ts tests/background.ts tests/legacy-dispatch.ts tests/execution.ts",
+		"integration": "tsx --test --test-concurrency=1 tests/auth.ts tests/integration.ts tests/background.ts tests/legacy-dispatch.ts tests/execution.ts tests/monitoring.ts tests/execution-resilience.ts",
 		"e2e": "tsx --test tests/e2e.ts",
 		"bench": "tsx tests/bench.ts"
 	},

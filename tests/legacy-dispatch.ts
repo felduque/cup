@@ -71,6 +71,28 @@ test("an invalid stored revision cannot stall other due journeys", async (t) => 
 		99,
 	);
 	assert.equal((await owner.get(`${w}/overview`)).metrics.coverage, 12.5);
+	assert.equal(
+		(await owner.get(`${w}/overview?status=FAILED`)).metrics.coverage,
+		12.5,
+	);
+	assert.equal(
+		(
+			await h.db.query("select id from executions where journey_id=$1", [
+				legacy,
+			])
+		).rowCount,
+		0,
+	);
+	await h.db.query(
+		`insert into occurrences(workspace_id,journey_id,revision,intended_at,minutes,slot_count,reason)
+		select workspace_id,id,revision,now()-interval '10 days',5,2,'MISSED' from journeys where id=$1`,
+		[healthy],
+	);
+	assert.equal(
+		(await owner.get(`${w}/overview?days=1`)).metrics.coverage,
+		12.5,
+	);
+	assert.equal((await owner.get(`${w}/overview?days=30`)).metrics.coverage, 10);
 	await h.db.query("update journeys set revision=1 where id=$1", [legacy]);
 	await owner.post(`${w}/journeys/${legacy}`, {
 		...journeyInput,

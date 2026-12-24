@@ -17,3 +17,5 @@ Unexpected database errors abort the transaction; polling retries the unchanged 
 Intent preserves the requested revision number even when a partial restore left that version missing. Only admitted executions require the version foreign key. Coverage follows intended times (including pending checks), independent of execution status filters. Compact gaps are clipped to the selected window.
 
 Retention defaults: 14 days for failed evidence, 3 for successful evidence and 90 for execution history. Keep S3 private; stream only authorized, unexpired objects. Use an orphan sweep and bucket lifecycle as storage and SQL are not a single transaction.
+
+Rank candidate IDs once per batch, interleaving tenant queues. The list is advisory: concurrent schedulers lock and recheck each due row before writing. Cleanup processes at most 25 artifacts and 100 expired executions per cycle, excluding admissions in the current budget window. Monitor backlog; no automatic deletion policy for intent records is introduced here.

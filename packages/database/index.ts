@@ -49,14 +49,21 @@ export function ensure(
 ): asserts ok {
 	if (!ok) throw new Problem(status, message);
 }
-const key = Buffer.from(
-	z
-		.string()
-		.regex(/^[a-f0-9]{64}$/i)
-		.parse(required("DATA_KEY")),
-	"hex",
-);
+function dataKey() {
+	return Buffer.from(
+		z
+			.string()
+			.regex(/^[a-f0-9]{64}$/i)
+			.parse(required("DATA_KEY")),
+		"hex",
+	);
+}
+// Keyless roles never need plaintext. Keep fail-fast validation elsewhere.
+const key = ["scheduler", "retention"].includes(process.env.CRP_ROLE ?? "")
+	? null
+	: dataKey();
 export function seal(value: string, scope: string) {
+	if (!key) throw Error("Role cannot seal values");
 	const iv = randomBytes(12);
 	const cipher = createCipheriv("aes-256-gcm", key, iv);
 	cipher.setAAD(Buffer.from(scope));
@@ -64,6 +71,7 @@ export function seal(value: string, scope: string) {
 	return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64");
 }
 export function open(value: string, scope: string) {
+	if (!key) throw Error("Role cannot open values");
 	const b = Buffer.from(value, "base64");
 	const cipher = createDecipheriv("aes-256-gcm", key, b.subarray(0, 12));
 	cipher.setAAD(Buffer.from(scope));

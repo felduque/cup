@@ -10,6 +10,8 @@ Queued cancellation never starts a browser. Running cancellation aborts on renew
 
 ## Migration and rollback
 
+Duplicate polls for the same owner and local slot use a nonblocking transaction lock before selecting fleet capacity. The key combines a hash of the normalized owner UUID and the slot number. Collisions can defer a poll, not grant a claim. Active unique indexes remain authoritative.
+
 Back up database, keys and private artifacts together. Stop scheduling and API writes, drain queued/running jobs and stop old workers. Apply the normal migration command twice against a disposable restored copy first; confirm versions 1 and 2, unchanged historical rows and 256 fleet slot keys. `002.sql` is additive; it does not synthesize historical occurrences. The migration lock 71000 remains; the old global claim lock 71001 is removed. Never mix worker protocols.
 
 For binary rollback, stop writers and drain, restore prior images with expanded columns intact and original daily policy. The old binary cannot record coverage or enforce new budgets. Mark the rollback interval unknown; do not delete version 2 or reapply it. Use a tested point-in-time restore only if required and separately authorized. This is a procedure, not evidence of a production restore.
