@@ -10,13 +10,19 @@ export async function migrate() {
 		await c.query(
 			"create table if not exists migrations(version int primary key,applied_at timestamptz default now())",
 		);
-		if ((await c.query("select 1 from migrations where version=1")).rowCount)
-			return;
-		await (await getMigrations(auth.options)).runMigrations();
-		await c.query(
-			await readFile(new URL("./001.sql", import.meta.url), "utf8"),
-		);
-		await c.query("insert into migrations(version) values(1)");
+		for (const version of [1, 2]) {
+			if (
+				(await c.query("select 1 from migrations where version=$1", [version]))
+					.rowCount
+			)
+				continue;
+			if (version === 1)
+				await (await getMigrations(auth.options)).runMigrations();
+			await c.query(
+				await readFile(new URL(`./00${version}.sql`, import.meta.url), "utf8"),
+			);
+			await c.query("insert into migrations(version) values($1)", [version]);
+		}
 	});
 }
 if (

@@ -695,14 +695,26 @@ test("baselines stay aligned with the repository retention and quota defaults", 
 		"history retention must stay parameterised",
 	);
 	// The tick loop sleeps one second per logical run, so provisioning must count it.
-	const main = readFileSync(
-		fileURLToPath(new URL("../apps/worker/main.ts", import.meta.url)),
+	// The role split moved that poll into the execution runtime; the calculator's
+	// one-second legacy assumption stays the baseline until capacity is remeasured.
+	const runtime = readFileSync(
+		fileURLToPath(new URL("../apps/worker/runtime.ts", import.meta.url)),
 		"utf8",
 	);
 	assert.match(
-		main,
-		/await delay\(1000\)/,
-		"worker loop sleep must stay 1000 ms",
+		runtime,
+		/number\("EXECUTION_POLL_MS", 1000/,
+		"execution poll must stay 1000 ms",
+	);
+	assert.match(
+		runtime,
+		/number\("WORKER_SLOTS", 1, 8\)/,
+		"slots stay bounded 1..8 with a single-slot default",
+	);
+	assert.match(
+		runtime,
+		/number\("CONCURRENCY", 1, 256\)/,
+		"the global claim cap must keep its documented bounds",
 	);
 	assert.equal(out.assumptions.loopSleepSeconds.value, 1);
 	assert.equal(out.assumptions.leasePulseOpsPerSecond.value, 1);

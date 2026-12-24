@@ -29,10 +29,21 @@ services:
       <<: *demo
       CRP_BROWSER_IPC: "1"
       CRP_STAGING_ORIGINS: ""
-    command: ["node", "--import", "tsx", "infra/scripts/container-demo.mjs", "worker"]
+    command: ["node", "--import", "tsx", "infra/scripts/container-demo.mjs", "execution"]
     volumes: [./.local/docker/store:/demo:ro]
     depends_on:
       mail: {condition: service_healthy}
+  scheduler:
+    build: {target: demo}
+    environment: *demo
+  notification:
+    build: {target: demo}
+    environment: *demo
+    depends_on:
+      mail: {condition: service_healthy}
+  retention:
+    build: {target: demo}
+    environment: *demo
   mail:
     image: axllent/mailpit:v1.35.1
     ports: ["127.0.0.1:4323:8025"]

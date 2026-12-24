@@ -1,61 +1,23 @@
-import { setTimeout as delay } from "node:timers/promises";
-import { db } from "../../packages/database/index.ts";
-import { tick, heartbeat, clean } from "./loop.ts";
-import { connect, createServer } from "node:net";
-import { once } from "node:events";
-import { writeFileSync } from "node:fs";
-if (
-	process.env.NODE_ENV === "production" ||
-	process.env.CRP_BROWSER_IPC === "1"
-) {
-	const bridge = createServer((client) => {
-		const socket = connect("/ipc/browser.sock");
-		client
-			.on("error", () => socket.destroy())
-			.on("close", () => socket.destroy());
-		socket
-			.on("error", () => client.destroy())
-			.on("close", () => client.destroy());
-		client.pipe(socket).pipe(client);
-	});
-	bridge.listen(4390, "127.0.0.1").unref();
-	await once(bridge, "listening");
-	process.env.BROWSER_WS = "ws://127.0.0.1:4390/session";
+// One image, one entry point, one role per process. Execution stays the
+// default so existing launchers and tests keep starting a claiming worker.
+export {};
+const roles = ["execution", "scheduler", "notification", "retention"] as const;
+const role = process.argv[2] ?? process.env.CRP_ROLE ?? "execution";
+if (!(roles as readonly string[]).includes(role)) {
+	console.error(JSON.stringify({ event: "worker.invalid_role", role, roles }));
+	process.exit(2);
 }
-const failure = () =>
-	console.error(JSON.stringify({ event: "worker.failure" }));
-let stopping = false;
-for (const signal of ["SIGINT", "SIGTERM"])
+process.env.CRP_ROLE = role;
+const { start } = await import("./runtime.ts");
+const runtime = await start(role as (typeof roles)[number]);
+let closing = false;
+async function stop() {
+	if (closing) return;
+	closing = true;
+	await runtime.stop();
+	process.exit(0);
+}
+for (const signal of ["SIGINT", "SIGTERM"] as const)
 	process.once(signal, () => {
-		stopping = true;
+		void stop();
 	});
-const health = setInterval(() => heartbeat().catch(failure), 10000);
-// A database heartbeat is liveness, not proof that this container made progress.
-function progress(ok: boolean) {
-	if (process.env.CRP_WORKER_PROBE === "1")
-		writeFileSync("/tmp/crp-worker-ready", ok ? String(Date.now()) : "0");
-}
-progress(false);
-let nextClean = 0;
-while (!stopping) {
-	let ok = false;
-	try {
-		await tick();
-		ok = true;
-	} catch {
-		failure();
-	}
-	if (nextClean < Date.now()) {
-		try {
-			await clean();
-			nextClean = Date.now() + 60000;
-		} catch {
-			ok = false;
-			failure();
-		}
-	}
-	progress(ok);
-	await delay(1000);
-}
-clearInterval(health);
-await db.end();

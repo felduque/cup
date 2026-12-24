@@ -8,6 +8,8 @@ Use a non-root user with free loopback ports 4319, 4320, 4321 and 54389. Run sui
 | Reset token replay, sessions, profile | `tests/auth.ts` |
 | Tenant access, verification, revision history, duplicate jobs and cancellation | `tests/integration.ts` |
 | Real screenshots, incident opening and recovery, mail, retention, DB restart | `pnpm integration` |
+| Occurrence admission, quotas, fencing, independent roles and process recovery | [Resilience matrix](execution-resilience.md) |
+| Cold browser execution and durable queue paths | [Execution benchmarks](execution-benchmarks.md) |
 | Interactive path | `pnpm build` then `pnpm e2e` |
 | Resource envelope | `pnpm bench`, see [method](benchmarks.md) |
 | Container configuration | `node_modules/.bin/tsx --test tests/docker.test.ts` with Docker Compose installed |

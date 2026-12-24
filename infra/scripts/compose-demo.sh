@@ -29,7 +29,7 @@ done
 : "${DOCKER_HOST:?No local Docker socket found}"
 export APP_URL=http://127.0.0.1:4300 CRP_PORT=4300 SMTP_URL=smtp://mail:1025 MAIL_FROM=demo@example.test
 export S3_BUCKET='' S3_ENDPOINT='' AWS_ACCESS_KEY_ID='' AWS_SECRET_ACCESS_KEY='' AWS_REGION='' CRP_STAGING_ORIGINS=''
-export CONCURRENCY=1 HISTORY_DAYS=90 ERROR_DAYS=14 SUCCESS_DAYS=3
+export CONCURRENCY=1 WORKER_SLOTS=1 HISTORY_DAYS=90 ERROR_DAYS=14 SUCCESS_DAYS=3
 dir=.local/docker
 mkdir -p "$dir/store"
 # Only this fixture directory is bind-mounted. Its private parent protects keys.
@@ -65,10 +65,10 @@ case "${1:-up}" in
   up)
     sh infra/scripts/prepare-browser.sh
     compose --profile ops config -q
-    compose --profile ops build browser migrate api worker
+    compose --profile ops build browser migrate api worker scheduler notification retention
     compose up -d --wait db mail browser
     compose run --rm --no-deps migrate
-    compose up -d --no-build --wait --wait-timeout 120 api worker
+    compose up -d --no-build --wait --wait-timeout 180 api worker scheduler notification retention
     smoke
     echo "Console: $APP_URL · Test inbox: http://127.0.0.1:4323"
     ;;

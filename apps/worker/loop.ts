@@ -1,17 +1,18 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { db, Problem, tx, type Tx } from "../../packages/database/index.ts";
-import { enqueue, loadJob } from "../../packages/database/queue.ts";
-import * as storage from "../../packages/database/storage.ts";
+import { loadJob } from "../../packages/database/queue.ts";
+import { dispatch } from "./scheduler.ts";
+export { dispatch };
+import { browser, storage, usage } from "./adapters.ts";
 import type { Job, Result } from "../../packages/contracts/index.ts";
-import { execute } from "../../packages/automation-engine/index.ts";
 import { deliver, record } from "./alerts.ts";
 
 const globalLimit = z.coerce
 	.number()
 	.int()
 	.min(1)
-	.max(8)
+	.max(256)
 	.parse(process.env.CONCURRENCY ?? 1);
 const history = z.coerce
 	.number()
@@ -31,70 +32,103 @@ const retention = (success: boolean) =>
 const worker = crypto.randomUUID();
 export async function heartbeat() {
 	await db.query(
-		`insert into workers values($1,now(),$2) on conflict(id) do update set seen=now(),rss=excluded.rss`,
+		`insert into workers(id,seen,rss) values($1,now(),$2) on conflict(id) do update set seen=now(),rss=excluded.rss`,
 		[worker, process.memoryUsage().rss],
 	);
 }
-async function dispatch() {
-	await tx(async (c) => {
-		const due = (
-			await c.query(`select p.journey_id,j.workspace_id from schedules p join journeys j on j.id=p.journey_id
-      join stores s on s.id=j.store_id join workspaces w on w.id=j.workspace_id
-      where next_at<=now() and p.minutes>=w.min_minutes and j.active and s.active and not s.archived
-      order by next_at limit 1 for update of p skip locked`)
-		).rows[0];
-		if (!due) return;
-		await c.query(
-			`update schedules set next_at=now()+make_interval(mins=>minutes) where journey_id=$1`,
-			[due.journey_id],
-		);
-		try {
-			await enqueue(c, due.workspace_id, due.journey_id, false);
-		} catch (err) {
-			if (!(err instanceof Problem)) throw err;
-			console.warn(
-				JSON.stringify({
-					event: "schedule.skipped",
-					journey: due.journey_id,
-					reason: err.message,
-				}),
-			);
-		}
-	});
-}
-type Claim = {
+export type Claim = {
 	id: string;
 	claim: string;
 	workspace_id: string;
 	started_at: Date;
 };
-async function claim(): Promise<Claim | undefined> {
+export async function reconcile() {
 	return tx(async (c) => {
-		await c.query("select pg_advisory_xact_lock(71001)");
 		const lost = (
-			await c.query(`update executions set status=case when cancel then 'CANCELLED' else 'INFRA_ERROR' end,
+			await c.query(`with expired as (select id from executions where status='RUNNING'
+      and lease_until<=clock_timestamp() order by lease_until limit 50 for update skip locked)
+      update executions set status=case when cancel then 'CANCELLED' else 'INFRA_ERROR' end,
       error=case when cancel then 'CANCELLED' else 'INFRASTRUCTURE_ERROR' end,message='Worker lease expired',finished_at=now(),
-      duration_ms=greatest(0,extract(epoch from now()-started_at)*1000)::int,claim=null
-      where status='RUNNING' and lease_until<now() returning id`)
+      duration_ms=least(2147483647,greatest(0,extract(epoch from now()-started_at)*1000))::int,claim=null,lease_expired=true
+      where id in (select id from expired) returning id`)
 		).rows;
 		for (const r of lost) await record(c, r.id);
-		const run = (
+		return lost.length;
+	});
+}
+
+export async function claim(
+	owner: string = worker,
+	slot = 0,
+): Promise<Claim | undefined> {
+	const started = performance.now();
+	return tx(async (c) => {
+		// Serialize duplicate polls for one local slot before taking a fleet slot.
+		// A hash collision only defers a poll; the unique index remains authoritative.
+		const poll = await c.query(
+			"select pg_try_advisory_xact_lock(hashtext($1::uuid::text),$2::int) acquired",
+			[owner, slot],
+		);
+		if (!poll.rows[0].acquired) return;
+		const fleet = (
 			await c.query(
-				`with candidate as (
-      select e.id from executions e join workspaces w on w.id=e.workspace_id where e.status='QUEUED'
-      and (select count(*) from executions where status='RUNNING')<$1
-      and (select count(*) from executions where status='RUNNING' and workspace_id=w.id)<w.concurrency
-      order by e.queued_at-case when kind='SCHEDULED' then interval '0' else interval '1 minute' end limit 1 for update of e skip locked)
-      update executions e set status='RUNNING',started_at=now(),lease_until=now()+interval '45 seconds',claim=gen_random_uuid()
-      from candidate where e.id=candidate.id returning e.*`,
+				`select f.slot from fleet_slots f where f.slot<=$1
+			and not exists(select 1 from executions where status='RUNNING' and fleet_slot=f.slot)
+			order by f.slot limit 1 for update skip locked`,
 				[globalLimit],
 			)
 		).rows[0];
-		if (run)
+		if (!fleet) return;
+		// Re-read after locking the slot. A competing transaction may have just committed.
+		const available = await c.query(
+			`select 1 where
+			(select count(*) from executions where status='RUNNING')<$1 and
+			not exists(select 1 from executions where status='RUNNING' and
+				(fleet_slot=$2 or (owner_id=$3 and owner_slot=$4)))`,
+			[globalLimit, fleet.slot, owner, slot],
+		);
+		if (!available.rowCount) return;
+		const tenant = (
+			await c.query(`select w.id from workspaces w
+			where (select count(*) from executions r where r.workspace_id=w.id and r.status='RUNNING')<w.concurrency
+			and exists(select 1 from executions q join stores s on s.id=q.store_id
+				where q.workspace_id=w.id and q.status='QUEUED' and
+				(select count(*) from executions r where r.store_id=s.id and r.status='RUNNING')<s.slot_limit)
+			order by w.last_claim nulls first,w.id limit 1 for update of w skip locked`)
+		).rows[0];
+		if (!tenant) return;
+		const run = (
+			await c.query(
+				`with candidate as (
+      select e.id from executions e join workspaces w on w.id=e.workspace_id join stores s on s.id=e.store_id
+      where e.status='QUEUED' and w.id=$1
+      and (select count(*) from executions where status='RUNNING' and store_id=s.id)<s.slot_limit
+      and (select count(*) from executions where status='RUNNING' and workspace_id=w.id)<w.concurrency
+      order by e.queued_at-case when kind='SCHEDULED' then interval '0' else interval '1 minute' end,e.id limit 1 for update of e skip locked)
+      update executions e set status='RUNNING',started_at=clock_timestamp(),lease_until=clock_timestamp()+interval '45 seconds',
+      claim=gen_random_uuid(),owner_id=$2,owner_slot=$3,fleet_slot=$4
+      from candidate where e.id=candidate.id returning e.*`,
+				[tenant.id, owner, slot, fleet.slot],
+			)
+		).rows[0];
+		if (run) {
+			await c.query(
+				"update workspaces set last_claim=clock_timestamp() where id=$1",
+				[tenant.id],
+			);
+			await c.query("update executions set acquisition_ms=$2 where id=$1", [
+				run.id,
+				Math.round(performance.now() - started),
+			]);
 			await c.query(
 				`insert into usage(run_id,workspace_id,queue_ms) values($1,$2,$3)`,
-				[run.id, run.workspace_id, Math.max(0, run.started_at - run.queued_at)],
+				[
+					run.id,
+					run.workspace_id,
+					Math.min(2147483647, Math.max(0, run.started_at - run.queued_at)),
+				],
 			);
+		}
 		return run;
 	});
 }
@@ -116,8 +150,8 @@ async function persist(
 ) {
 	const current = (
 		await c.query(
-			"select cancel from executions where id=$1 and claim=$2 and status='RUNNING' for update",
-			[r.id, r.claim],
+			"select cancel from executions where id=$1 and claim=$2 and status='RUNNING' and lease_until>clock_timestamp() and attempts=$3 for update",
+			[r.id, r.claim, n - 1],
 		)
 	).rows[0];
 	if (!current) return true;
@@ -162,11 +196,18 @@ async function persist(
 		JSON.stringify(result.steps),
 		JSON.stringify(result.diagnostics),
 	]);
-	await c.query(
-		"update usage set browser_ms=browser_ms+$2,retries=$3,bytes=bytes+$4,captures=captures+$5 where run_id=$1",
-		[r.id, ms, n - 1, bytes, objects.length],
+	await usage.record(c, {
+		runId: r.id,
+		attempt: n,
+		browserMs: ms,
+		bytes,
+		captures: objects.length,
+	});
+	const accepted = await c.query(
+		`update executions set attempts=$2 where id=$1 and claim=$3 and lease_until>clock_timestamp()`,
+		[r.id, n, r.claim],
 	);
-	await c.query("update executions set attempts=$2 where id=$1", [r.id, n]);
+	if (!accepted.rowCount) throw new Error("Lease expired during persistence");
 	if (final) {
 		await c.query(
 			`update executions set status=$2,finished_at=clock_timestamp(),duration_ms=$3,error=$4,step_id=$5,message=$6,claim=null,lease_until=null where id=$1`,
@@ -183,13 +224,22 @@ async function persist(
 	}
 	return final;
 }
-async function perform(r: Claim) {
+export async function perform(r: Claim, onPersistence?: (ms: number) => void) {
+	if (
+		!(
+			await db.query(
+				"select 1 from executions where id=$1 and claim=$2 and status='RUNNING' and lease_until>clock_timestamp() and attempts=0",
+				[r.id, r.claim],
+			)
+		).rowCount
+	)
+		return;
 	const control = new AbortController();
 	const pulse = setInterval(async () => {
 		try {
 			const renewed = await db.query(
-				`update executions set lease_until=now()+interval '45 seconds'
-        where id=$1 and claim=$2 and not cancel and lease_until>now()`,
+				`update executions set lease_until=clock_timestamp()+interval '45 seconds'
+        where id=$1 and claim=$2 and not cancel and lease_until>clock_timestamp()`,
 				[r.id, r.claim],
 			);
 			if (!renewed.rowCount) control.abort();
@@ -205,11 +255,48 @@ async function perform(r: Claim) {
 			let ms = 0;
 			try {
 				if (control.signal.aborted) throw Error("Lease ended");
-				job = await tx((c) => loadJob(c, r.id));
+				job = await tx(async (c) => {
+					const live = await c.query(
+						`select cancel from executions where id=$1 and status='RUNNING'
+						and claim=$2 and lease_until>clock_timestamp()`,
+						[r.id, r.claim],
+					);
+					if (!live.rowCount)
+						throw new Problem(409, "Execution no longer active");
+					if (live.rows[0].cancel) {
+						// No browser was started for this ordinal. Preserve previous attempts.
+						await c.query(
+							`update executions set status='CANCELLED',claim=null,
+							error='CANCELLED',finished_at=clock_timestamp(),
+							duration_ms=least(2147483647,greatest(0,extract(epoch from clock_timestamp()-started_at)*1000))::int
+							where id=$1 and claim=$2 and status='RUNNING' and cancel and lease_until>clock_timestamp()`,
+							[r.id, r.claim],
+						);
+						return;
+					}
+					return loadJob(c, r.id);
+				});
+				if (!job) return;
 				deadline ||= Date.now() + job.definition.timeoutMs;
 				job.definition.timeoutMs = Math.max(1000, deadline - Date.now());
 				const start = Date.now();
-				result = await execute(job, control.signal);
+				const response = await browser.execute(
+					{
+						version: 1,
+						engine: "BROWSER",
+						runId: r.id,
+						attempt: n,
+						payload: job,
+					},
+					control.signal,
+				);
+				if (
+					response.version !== 1 ||
+					response.runId !== r.id ||
+					response.attempt !== n
+				)
+					throw Error("Mismatched engine result");
+				result = response.result;
 				ms = Date.now() - start;
 				if (
 					[
@@ -232,8 +319,12 @@ async function perform(r: Claim) {
 				Date.now() + backoff + 1000 > deadline;
 			const objects: string[] = [];
 			try {
-				if (await tx((c) => persist(c, r, n, result, ms, final, objects)))
-					return;
+				const started = performance.now();
+				const done = await tx((c) =>
+					persist(c, r, n, result, ms, final, objects),
+				);
+				onPersistence?.(performance.now() - started);
+				if (done) return;
 			} catch (err) {
 				for (const id of objects) {
 					if (
@@ -264,8 +355,13 @@ export async function clean() {
 			await c.query("delete from artifacts where id=$1", [row.id]);
 		}
 		await c.query(
-			`delete from executions e where finished_at<now()-make_interval(days=>$1)
-      and not exists(select 1 from artifacts where run_id=e.id)`,
+			`with expired as (
+				select e.id from executions e join workspaces w on w.id=e.workspace_id
+				where e.finished_at<now()-make_interval(days=>$1)
+				and e.queued_at<date_bin(make_interval(hours=>w.period_hours),now(),timestamptz '1970-01-01 00:00:00+00')
+				and not exists(select 1 from artifacts where run_id=e.id)
+				order by e.finished_at limit 100 for update of e skip locked
+			) delete from executions where id in (select id from expired)`,
 			[history],
 		);
 		await c.query("delete from workers where seen<now()-interval '1 day'");
@@ -274,6 +370,7 @@ export async function clean() {
 export async function tick() {
 	await heartbeat();
 	await dispatch();
+	await reconcile();
 	const run = await claim();
 	if (run) {
 		console.log(

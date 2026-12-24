@@ -133,6 +133,123 @@ export type Overview = {
   secrets: Secret[];
   members: Member[];
   metrics: Metrics;
+  monitoring: Monitoring;
+  consumption: Consumption;
+};
+
+export type OmissionReason = {reason: string; occurrences: number; slots: number};
+
+export type MonitoringIndicator = {
+  key: string;
+  value: number | null;
+  threshold: number;
+  ok: boolean | null;
+};
+
+export type DimensionRun = {
+  id: string;
+  store_id: string;
+  journey_id: string;
+  kind: string;
+  status: string;
+  browser: string;
+  engine: string;
+  queued_at: string;
+  duration_ms: number | null;
+  attempts: number;
+  steps: number;
+  bytes: number;
+  queue_ms: number;
+  consumed_ms: number;
+  acquisition_ms: number | null;
+  reserved_ms: number;
+};
+
+export type DimensionGroup = {
+  id: string;
+  name: string;
+  runs: number;
+  browser: string;
+  engine: string;
+  consumed_ms: number;
+  reserved_ms: number;
+  queue_ms: number;
+  duration_ms: number;
+  attempts: number;
+  steps: number;
+  bytes: number;
+  acquisition_ms: number;
+};
+
+export type Monitoring = {
+  coverage: number | null;
+  lag: {
+    samples: number;
+    p50: number | null;
+    p95: number | null;
+    p99: number | null;
+  };
+  queue: {
+    depth: number;
+    oldest_ms: number | null;
+    claims: number;
+    claimed_per_hour: number;
+    claim_ms: {p50: number | null; p95: number | null};
+  };
+  leases: {expired: number};
+  omissions: {
+    missed: number;
+    denied: number;
+    invalid_configuration: number;
+    other: number;
+    reasons: OmissionReason[];
+  };
+  reservations: {pending: number; reserved_ms: number; consumed_ms: number};
+  reliability: {
+    terminal: number;
+    infrastructure: number;
+    internal: number | null;
+    site: number | null;
+  };
+  thresholds: {
+    coverage: number;
+    lag_p95_ms: number;
+    queue_depth: number;
+    infrastructure_rate: number;
+    expired_leases: number;
+    basis: "indicator";
+  };
+  indicators: MonitoringIndicator[];
+  dimensions: {
+    runs: DimensionRun[];
+    stores: DimensionGroup[];
+    journeys: DimensionGroup[];
+    workspace: Omit<DimensionGroup, "id" | "name">;
+  };
+};
+
+export type Consumption = {
+  period_hours: number;
+  warning: boolean;
+  forecast: {runs: number; estimated_ms: number; period_hours: number};
+  runs: {limit: number; used: number; available: number};
+  ms: {limit: number; used: number; reserved: number; available: number};
+  actual: {
+    runs: number;
+    browser_ms: number;
+    queue_ms: number;
+    retries: number;
+    bytes: number;
+    captures: number;
+  };
+  rates: {
+    currency: string;
+    per_run: number | null;
+    per_thousand: number | null;
+    basis: "estimated";
+    invoiced: false;
+  };
+  estimated: {runs: number; browser_ms: number; cost: number | null};
 };
 
 export type AttemptStep = {

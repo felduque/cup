@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Tx } from "../../packages/database/index.ts";
 import { verified } from "../../packages/database/queue.ts";
+import { readModels } from "./monitoring.ts";
 const filters = z.object({
 	days: z.coerce
 		.number()
@@ -69,7 +70,6 @@ export async function overview(c: Tx, w: string, query: unknown, role: string) {
     select count(*)::int total,
     (100*avg((status='PASSED')::int) filter(where measured))::float success,
     (100*avg((status='PASSED')::int) filter(where measured and scheduled))::float availability,
-    (100*avg(measured::int) filter(where scheduled and finished_at is not null))::float coverage,
     (avg(duration_ms) filter(where measured))::float average,
     percentile_cont(0.95) within group(order by duration_ms) filter(where measured) p95,
     coalesce(sum(browser_ms),0)::float/1000 browser_seconds,coalesce(avg(queue_ms),0)::float queue_ms,
@@ -82,6 +82,14 @@ export async function overview(c: Tx, w: string, query: unknown, role: string) {
 			params,
 		)
 	).rows[0];
+	// Coverage follows intended time, not execution filters or queue admission.
+	// The requested window clips compact missed ranges without expanding them.
+	const { monitoring, consumption } = await readModels(c, w, {
+		days: f.days,
+		store: f.store,
+		journey: f.journey,
+	});
+	metrics.coverage = monitoring.coverage;
 	metrics.series ??= [];
 	metrics.worst ??= [];
 	metrics.active_stores = stores.filter((s) => s.active).length;
@@ -100,5 +108,7 @@ export async function overview(c: Tx, w: string, query: unknown, role: string) {
 		secrets,
 		members,
 		metrics,
+		monitoring,
+		consumption,
 	};
 }

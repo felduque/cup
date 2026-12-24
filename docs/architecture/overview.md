@@ -1,15 +1,19 @@
 # Deployment boundaries
 
-Use a single origin for the static console, session cookies and REST. Use a separate worker process for browser orchestration, scheduling, retention and delivery. The developer launcher combines the API and test services, but still spawns a worker.
+Use a single origin for the static console, session cookies and REST. Run scheduling, execution, notification and retention independently. They share a PostgreSQL authority and application image, not an event loop. See [execution plane](execution-plane.md) and [worker protocol](worker-protocol.md).
 
 ```mermaid
 flowchart LR
  U[Operator] --> A[Express + static Next export]
  A --> P[(PostgreSQL)]
- W[Worker] --> P
+ D[Scheduler] --> P
+ W[Execution worker] --> P
+ R[Retention] --> P
+ R --> S
+ N[Notifier] --> P
  W --> S[Private evidence]
  A --> S
- W --> M[Mail or Telegram]
+ N --> M[Mail, Discord or Telegram]
  W --> E[Playwright engine]
  E --> B[Chromium]
  E --> O[Verified store]

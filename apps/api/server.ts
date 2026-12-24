@@ -239,12 +239,20 @@ export function app() {
 		next();
 	});
 	server.get("/health", (_, res) => {
-		res.json({ ok: true });
+		res.json({ ok: true, instance: process.env.CRP_INSTANCE_ID ?? null });
 	});
 	server.get("/ready", async (_, res) => {
+		// Readiness is execution capability, not general liveness: another role's
+		// heartbeat must never make a missing execution worker look healthy, and a
+		// recent process heartbeat is not proof that it completed a cycle.
 		const stats = (
-			await db.query(`select (select count(*)::int from workers where seen>now()-interval '45 seconds') workers,
-      count(*) filter(where status='QUEUED')::int queued,count(*) filter(where status='RUNNING')::int running from executions`)
+			await db.query(`select
+      (select count(*)::int from workers where role='execution' and state='ready'
+        and seen>now()-interval '45 seconds' and last_success>now()-interval '180 seconds') workers,
+      (select coalesce(sum(occupied),0)::int from workers where role='execution'
+        and seen>now()-interval '45 seconds') occupied,
+      count(*) filter(where status='QUEUED')::int queued,
+      count(*) filter(where status='RUNNING')::int running from executions`)
 		).rows[0];
 		res.status(stats.workers ? 200 : 503).json({ postgres: true, ...stats });
 	});
