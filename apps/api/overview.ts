@@ -69,7 +69,6 @@ export async function overview(c: Tx, w: string, query: unknown, role: string) {
     select count(*)::int total,
     (100*avg((status='PASSED')::int) filter(where measured))::float success,
     (100*avg((status='PASSED')::int) filter(where measured and scheduled))::float availability,
-    (100*avg(measured::int) filter(where scheduled and finished_at is not null))::float coverage,
     (avg(duration_ms) filter(where measured))::float average,
     percentile_cont(0.95) within group(order by duration_ms) filter(where measured) p95,
     coalesce(sum(browser_ms),0)::float/1000 browser_seconds,coalesce(avg(queue_ms),0)::float queue_ms,
@@ -82,6 +81,24 @@ export async function overview(c: Tx, w: string, query: unknown, role: string) {
 			params,
 		)
 	).rows[0];
+	// Coverage follows intended time, not execution filters or queue admission.
+	// Clip compact missed ranges to the requested window without expanding them.
+	const coverage = (
+		await c.query(
+			`with intent as (
+		select o.reason,e.status, o.slot_count-greatest(0,ceil(extract(epoch from
+			(now()-make_interval(days=>$2::int)-o.intended_at))/(60*o.minutes))) slots
+		from occurrences o join journeys j on j.id=o.journey_id
+		left join executions e on e.id=o.execution_id
+		where o.workspace_id=$1 and ($3::uuid is null or j.store_id=$3)
+			and ($4::uuid is null or j.id=$4) and o.intended_at<=now()
+			and o.intended_at+make_interval(mins=>(o.slot_count-1)*o.minutes)>=now()-make_interval(days=>$2::int))
+		select (100.0*count(*) filter(where status in ('PASSED','FAILED','TIMED_OUT'))
+			/nullif(sum(slots),0))::float coverage from intent`,
+			params.slice(0, 4),
+		)
+	).rows[0];
+	metrics.coverage = coverage.coverage;
 	metrics.series ??= [];
 	metrics.worst ??= [];
 	metrics.active_stores = stores.filter((s) => s.active).length;

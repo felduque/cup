@@ -31,11 +31,14 @@ test("an invalid stored revision cannot stall other due journeys", async (t) => 
 		legacy,
 		invalid,
 	]);
+	assert.deepEqual(await owner.post(`${w}/journeys/${legacy}/run`, {}, 400), {
+		error: "Invalid configuration",
+	});
 	await h.db.query(
 		`update schedules set next_at=now()-case when journey_id=$1 then interval '2 seconds' else interval '1 second' end`,
 		[legacy],
 	);
-	// The dispatcher takes one schedule per tick.
+	// A bad revision must neither roll back its slot nor starve a valid one.
 	await h.tick();
 	await h.tick();
 	const result = await h.db.query(
@@ -43,4 +46,48 @@ test("an invalid stored revision cannot stall other due journeys", async (t) => 
 		[healthy],
 	);
 	assert.deepEqual(result.rows, [{ status: "PASSED" }]);
+	assert.equal(
+		(
+			await h.db.query("select reason from occurrences where journey_id=$1", [
+				legacy,
+			])
+		).rows[0].reason,
+		"INVALID_CONFIGURATION",
+	);
+	assert.equal((await owner.get(`${w}/overview`)).metrics.coverage, 50);
+	await h.db.query("update journeys set revision=99 where id=$1", [legacy]);
+	await h.db.query(
+		"update schedules set next_at=now()-interval '26 minutes' where journey_id=$1",
+		[legacy],
+	);
+	await h.tick();
+	assert.equal(
+		(
+			await h.db.query(
+				"select invalid_revision from schedules where journey_id=$1",
+				[legacy],
+			)
+		).rows[0].invalid_revision,
+		99,
+	);
+	assert.equal((await owner.get(`${w}/overview`)).metrics.coverage, 12.5);
+	await h.db.query("update journeys set revision=1 where id=$1", [legacy]);
+	await owner.post(`${w}/journeys/${legacy}`, {
+		...journeyInput,
+		name: "Repaired",
+		storeId,
+	});
+	await h.db.query("update schedules set next_at=now() where journey_id=$1", [
+		legacy,
+	]);
+	await h.tick();
+	assert.deepEqual(
+		(
+			await h.db.query(
+				"select status,revision from executions where journey_id=$1",
+				[legacy],
+			)
+		).rows,
+		[{ status: "PASSED", revision: 2 }],
+	);
 });
