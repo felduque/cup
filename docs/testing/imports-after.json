@@ -1,0 +1,51 @@
+{
+  "node": "v26.15.1",
+  "platform": "darwin",
+  "samples": [
+    {
+      "importMs": 174.41375,
+      "playwright": false,
+      "rss": 67346400,
+      "heapTotal": 40992768,
+      "heapUsed": 25638312,
+      "external": 11368861,
+      "arrayBuffers": 6685412
+    },
+    {
+      "importMs": 178.52895900000001,
+      "playwright": false,
+      "rss": 67870616,
+      "heapTotal": 40730624,
+      "heapUsed": 25154768,
+      "external": 11472008,
+      "arrayBuffers": 6788559
+    },
+    {
+      "importMs": 169.67475000000002,
+      "playwright": false,
+      "rss": 67477472,
+      "heapTotal": 40992768,
+      "heapUsed": 25209032,
+      "external": 11278985,
+      "arrayBuffers": 6595536
+    },
+    {
+      "importMs": 176.57962500000002,
+      "playwright": false,
+      "rss": 66150224,
+      "heapTotal": 40730624,
+      "heapUsed": 25146464,
+      "external": 10253584,
+      "arrayBuffers": 5570135
+    },
+    {
+      "importMs": 172.68975,
+      "playwright": false,
+      "rss": 67379264,
+      "heapTotal": 41254912,
+      "heapUsed": 24962736,
+      "external": 11278985,
+      "arrayBuffers": 6595536
+    }
+  ]
+}

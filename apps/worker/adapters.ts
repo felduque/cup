@@ -1,4 +1,3 @@
-import { execute } from "../../packages/automation-engine/index.ts";
 import type {
 	ArtifactStorage,
 	ExecutionEngine,
@@ -19,6 +18,7 @@ export const browser: ExecutionEngine = {
 	async execute(job, signal) {
 		if (job.version !== 1 || job.engine !== "BROWSER")
 			throw Error("Unsupported execution protocol");
+		const { execute } = await import("../../packages/automation-engine/index.ts");
 		return {
 			version: 1,
 			runId: job.runId,
