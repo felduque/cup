@@ -1,5 +1,5 @@
 import { db, open, origin, type Tx } from "../../packages/database/index.ts";
-import { mail } from "../api/auth.ts";
+import { mail } from "../../packages/database/mail.ts";
 import { transition } from "./incidents.ts";
 
 export async function record(c: Tx, id: string) {

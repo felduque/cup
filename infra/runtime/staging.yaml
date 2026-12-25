@@ -1,0 +1,10 @@
+# One worker. Keep aggregate CPU at 2.0; increase memory margin only.
+services:
+  api: {mem_limit: 320m}
+  db: {mem_limit: 512m}
+  browser: {mem_limit: 1120m}
+  worker: {mem_limit: 384m}
+  scheduler: {mem_limit: 192m}
+  notification: {mem_limit: 224m}
+  retention: {mem_limit: 224m}
+  mail: {mem_limit: 96m}

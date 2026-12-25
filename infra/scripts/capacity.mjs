@@ -47,7 +47,7 @@ const EXIT_USAGE = 2;
 const SECONDS_PER_DAY = 86400;
 const HOURS_PER_MONTH = 720;
 const BYTES_PER_GB = 1e9;
-const LOOP_SLEEP_SECONDS = 1; // apps/worker/main.ts delays 1000 ms per tick
+const LOOP_SLEEP_SECONDS = 1; // Historical 8b95900 baseline, not 1.1A idle polling.
 const LEASE_PULSE_OPS_PER_SECOND = 1; // apps/worker/loop.ts renews every 1000 ms
 const DAYS_PER_MONTH = 30;
 const MAX_RETRIES = 3;
@@ -123,6 +123,7 @@ const HELP = `capacity — reproducible capacity and hypothetical USD cost model
 
 Usage
   node infra/scripts/capacity.mjs [options]
+  node infra/scripts/capacity.mjs --runtime [JSON]  measured fixture, shared servers; see docs/architecture/runtime-capacity.md
 
 Each run prints one machine-readable JSON document. With no axis option the grid is
 6 stores x 3 journey counts x 4 intervals x 4 durations = 288 cells, and 3 named
@@ -813,7 +814,7 @@ function assumptions(config, s) {
 			LOOP_SLEEP_SECONDS,
 			"seconds/run",
 			"theoretical",
-			"Worker tick sleeps one second per logical run, so a slot is held longer than browser time.",
+			"Historical baseline: worker tick sleeps one second per logical run; 1.1A polls when idle.",
 		),
 		leasePulseOpsPerSecond: fact(
 			LEASE_PULSE_OPS_PER_SECOND,
@@ -1022,11 +1023,117 @@ function renderDefaultTable(doc) {
 	return lines.join("\n");
 }
 
+function runtime(options) {
+	const settings = {
+		workersPerServer: null,
+		slotsPerWorker: 1,
+		serverMonthUsd: null,
+		storageGbMonthUsd: null,
+		workspaceCount: 1,
+		failureRate: 0,
+		retries: 0,
+		bytesPerAttempt: null,
+	};
+	if (!options || Array.isArray(options) || typeof options !== "object")
+		throw new UsageError("expected runtime options object");
+	for (const [key, value] of Object.entries(options)) {
+		if (!Object.hasOwn(settings, key) || !Number.isFinite(value) || value < 0)
+			throw new UsageError("invalid runtime option");
+		if (
+			["workersPerServer", "slotsPerWorker", "workspaceCount"].includes(key) &&
+			(!Number.isSafeInteger(value) || value < 1)
+		)
+			throw new UsageError("expected positive count");
+		settings[key] = value;
+	}
+	const {
+		workersPerServer,
+		slotsPerWorker,
+		workspaceCount,
+		serverMonthUsd,
+		storageGbMonthUsd,
+		retries,
+		failureRate,
+	} = settings;
+	if (failureRate > 1 || !Number.isInteger(retries) || retries > MAX_RETRIES)
+		throw new UsageError("invalid retry scenario");
+	// One observed six-run mix. Evidence is a lower bound, not an average PNG size.
+	const browserSecondsPerAttempt = 6173 / 6000;
+	const bytes = settings.bytesPerAttempt ?? 7074 / 6;
+	const rows = [10, 50, 100, 500, 1000].map((stores) => {
+		const {
+			logicalRunsPerDay,
+			logicalRunsPerMonth,
+			attemptsPerDay,
+			meanConcurrency,
+		} = modelRow(
+			{
+				stores,
+				journeys: 5,
+				intervalMinutes: 15,
+				durationSeconds: browserSecondsPerAttempt,
+			},
+			{ ...DEFAULTS, retries, failureRate },
+			"runtime",
+		);
+		const slots = Math.ceil(
+			meanConcurrency * DEFAULTS.peakMultiplier * DEFAULTS.headroom,
+		);
+		const workers = Math.ceil(slots / slotsPerWorker);
+		const servers =
+			workersPerServer === null ? null : Math.ceil(workers / workersPerServer);
+		const evidenceWrittenBytesMonth = attemptsPerDay * 30 * bytes;
+		const storageUsd =
+			storageGbMonthUsd === null
+				? null
+				: (evidenceWrittenBytesMonth / 1e9) * storageGbMonthUsd;
+		const total =
+			servers === null || serverMonthUsd === null || storageUsd === null
+				? null
+				: servers * serverMonthUsd + storageUsd;
+		return {
+			stores,
+			logicalRunsPerDay,
+			attemptsPerDay,
+			meanConcurrency,
+			slots,
+			workers,
+			servers,
+			retryBrowserSecondsPerDay:
+				(attemptsPerDay - logicalRunsPerDay) * browserSecondsPerAttempt,
+			evidenceWrittenBytesMonth,
+			storageUsd,
+			perThousandUsd:
+				total === null ? null : (1000 * total) / logicalRunsPerMonth,
+			perWorkspaceUsd: total === null ? null : total / workspaceCount,
+		};
+	});
+	return {
+		basis:
+			"Fixture demand only; not sustainable capacity. Full month of evidence writes retained. Excludes database and transfer.",
+		settings,
+		browserSecondsPerAttempt,
+		rows,
+	};
+}
+
 function main(argv) {
 	let parsed;
 	try {
+		if (argv[0] === "--runtime") {
+			if (argv.length > 2)
+				throw new UsageError("expected a single JSON object");
+			process.stdout.write(
+				`${JSON.stringify(runtime(JSON.parse(argv[1] ?? "{}")))}\n`,
+			);
+			return 0;
+		}
 		parsed = parseConfig(argv);
 	} catch (err) {
+		if (err instanceof SyntaxError) {
+			process.stderr.write("capacity: invalid runtime JSON\n");
+			return EXIT_USAGE;
+		}
 		if (err instanceof UsageError) {
 			process.stderr.write(`capacity: ${err.message}\n`);
 			return EXIT_USAGE;

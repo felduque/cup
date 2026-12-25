@@ -1,0 +1,1138 @@
+[
+  {
+    "modern": false,
+    "size": 10,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 10,
+    "ms": 31.459625000000187,
+    "statements": 150,
+    "transactions": 20,
+    "totalTxMs": 25.830291999999417,
+    "samples": 0,
+    "lockSamples": 0,
+    "backends": [
+      [
+        1.8,
+        22832
+      ]
+    ],
+    "rate": 317.867743178755,
+    "n": 10,
+    "max_lag": 1029.952,
+    "mean_lag": 1017.3314,
+    "first_spread": 28.022
+  },
+  {
+    "modern": false,
+    "size": 10,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 10,
+    "ms": 30.206666999999925,
+    "statements": 150,
+    "transactions": 20,
+    "totalTxMs": 24.491960000000518,
+    "samples": 0,
+    "lockSamples": 0,
+    "backends": [
+      [
+        1.8,
+        23184
+      ]
+    ],
+    "rate": 331.0527440846097,
+    "n": 10,
+    "max_lag": 1028.272,
+    "mean_lag": 1014.1526,
+    "first_spread": 27.107
+  },
+  {
+    "modern": false,
+    "size": 10,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 10,
+    "ms": 29.725374999999985,
+    "statements": 150,
+    "transactions": 20,
+    "totalTxMs": 24.32774799999993,
+    "samples": 0,
+    "lockSamples": 0,
+    "backends": [
+      [
+        21.9,
+        23232
+      ]
+    ],
+    "rate": 336.4129132096737,
+    "n": 10,
+    "max_lag": 1028.156,
+    "mean_lag": 1014.4579,
+    "first_spread": 27.18
+  },
+  {
+    "modern": false,
+    "size": 100,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 100,
+    "ms": 216.2572500000001,
+    "statements": 1504,
+    "transactions": 200,
+    "totalTxMs": 178.5005390000017,
+    "samples": 4,
+    "lockSamples": 0,
+    "backends": [
+      [
+        43.9,
+        24736
+      ]
+    ],
+    "rate": 462.4122428265408,
+    "n": 100,
+    "max_lag": 1216.601,
+    "mean_lag": 1116.21541,
+    "first_spread": 22.334
+  },
+  {
+    "modern": false,
+    "size": 100,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 100,
+    "ms": 159.80508400000008,
+    "statements": 1503,
+    "transactions": 200,
+    "totalTxMs": 131.9720850000008,
+    "samples": 3,
+    "lockSamples": 0,
+    "backends": [
+      [
+        53.4,
+        24384
+      ]
+    ],
+    "rate": 625.7623193014307,
+    "n": 100,
+    "max_lag": 1160.213,
+    "mean_lag": 1081.70744,
+    "first_spread": 17.315
+  },
+  {
+    "modern": false,
+    "size": 100,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 100,
+    "ms": 159.41975000000002,
+    "statements": 1503,
+    "transactions": 200,
+    "totalTxMs": 132.0672929999978,
+    "samples": 3,
+    "lockSamples": 0,
+    "backends": [
+      [
+        59.4,
+        23616
+      ]
+    ],
+    "rate": 627.2748514534742,
+    "n": 100,
+    "max_lag": 1159.712,
+    "mean_lag": 1083.0482,
+    "first_spread": 15.706
+  },
+  {
+    "modern": false,
+    "size": 500,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 500,
+    "ms": 798.1032919999998,
+    "statements": 7515,
+    "transactions": 1000,
+    "totalTxMs": 663.9302369999964,
+    "samples": 15,
+    "lockSamples": 0,
+    "backends": [
+      [
+        71.9,
+        24464
+      ]
+    ],
+    "rate": 626.4853246589543,
+    "n": 500,
+    "max_lag": 1801.067,
+    "mean_lag": 1399.597824,
+    "first_spread": 15.123
+  },
+  {
+    "modern": false,
+    "size": 500,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 500,
+    "ms": 773.5831250000001,
+    "statements": 7515,
+    "transactions": 1000,
+    "totalTxMs": 646.3445339999898,
+    "samples": 15,
+    "lockSamples": 0,
+    "backends": [
+      [
+        73.7,
+        24784
+      ]
+    ],
+    "rate": 646.3429511857564,
+    "n": 500,
+    "max_lag": 1776.367,
+    "mean_lag": 1396.036172,
+    "first_spread": 16.95
+  },
+  {
+    "modern": false,
+    "size": 500,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 500,
+    "ms": 779.1154580000002,
+    "statements": 7515,
+    "transactions": 1000,
+    "totalTxMs": 652.0500419999908,
+    "samples": 15,
+    "lockSamples": 0,
+    "backends": [
+      [
+        72.9,
+        25040
+      ]
+    ],
+    "rate": 641.7534074904722,
+    "n": 500,
+    "max_lag": 1781.929,
+    "mean_lag": 1393.565968,
+    "first_spread": 13.506
+  },
+  {
+    "modern": false,
+    "size": 1000,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 1000,
+    "ms": 1885.876792,
+    "statements": 15037,
+    "transactions": 2000,
+    "totalTxMs": 1558.388445999998,
+    "samples": 37,
+    "lockSamples": 0,
+    "backends": [
+      [
+        59.8,
+        24816
+      ]
+    ],
+    "rate": 530.2573340114575,
+    "n": 1000,
+    "max_lag": 2891.13,
+    "mean_lag": 1906.381775,
+    "first_spread": 19.21
+  },
+  {
+    "modern": false,
+    "size": 1000,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 1000,
+    "ms": 2126.1640000000007,
+    "statements": 15042,
+    "transactions": 2000,
+    "totalTxMs": 1754.7518140000384,
+    "samples": 42,
+    "lockSamples": 0,
+    "backends": [
+      [
+        59.8,
+        19776
+      ]
+    ],
+    "rate": 470.33060478871795,
+    "n": 1000,
+    "max_lag": 3131.19,
+    "mean_lag": 2074.326893,
+    "first_spread": 16.411
+  },
+  {
+    "modern": false,
+    "size": 1000,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 1000,
+    "ms": 1611.1168749999997,
+    "statements": 15032,
+    "transactions": 2000,
+    "totalTxMs": 1344.2150370000163,
+    "samples": 32,
+    "lockSamples": 0,
+    "backends": [
+      [
+        74.7,
+        20736
+      ]
+    ],
+    "rate": 620.687434609609,
+    "n": 1000,
+    "max_lag": 2616.234,
+    "mean_lag": 1824.937761,
+    "first_spread": 18.977
+  },
+  {
+    "modern": false,
+    "size": 5000,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 5000,
+    "ms": 8885.368666,
+    "statements": 75177,
+    "transactions": 10000,
+    "totalTxMs": 7472.772835000123,
+    "samples": 177,
+    "lockSamples": 0,
+    "backends": [
+      [
+        60.6,
+        27936
+      ]
+    ],
+    "rate": 562.72285235981,
+    "n": 5000,
+    "max_lag": 9916.021,
+    "mean_lag": 5196.4639276,
+    "first_spread": 18.644
+  },
+  {
+    "modern": false,
+    "size": 5000,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 5000,
+    "ms": 9453.389792000002,
+    "statements": 75189,
+    "transactions": 10000,
+    "totalTxMs": 7983.876076999899,
+    "samples": 189,
+    "lockSamples": 0,
+    "backends": [
+      [
+        56.8,
+        27024
+      ]
+    ],
+    "rate": 528.9108044853165,
+    "n": 5000,
+    "max_lag": 10485.18,
+    "mean_lag": 5393.7177796,
+    "first_spread": 18.799
+  },
+  {
+    "modern": false,
+    "size": 5000,
+    "clients": 1,
+    "batch": 1,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 5000,
+    "ms": 11213.285125000002,
+    "statements": 75224,
+    "transactions": 10000,
+    "totalTxMs": 9503.302613999764,
+    "samples": 224,
+    "lockSamples": 0,
+    "backends": [
+      [
+        62.5,
+        31392
+      ]
+    ],
+    "rate": 445.8996577954223,
+    "n": 5000,
+    "max_lag": 12247.772,
+    "mean_lag": 6454.103346,
+    "first_spread": 26.673
+  },
+  {
+    "modern": true,
+    "size": 10,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 1,
+    "ms": 31.551042000000052,
+    "statements": 113,
+    "transactions": 11,
+    "totalTxMs": 31.098168000000214,
+    "samples": 0,
+    "lockSamples": 0,
+    "backends": [
+      [
+        7.9,
+        23376
+      ]
+    ],
+    "rate": 316.94674299504857,
+    "n": 10,
+    "max_lag": 1030.514,
+    "mean_lag": 1018.8571,
+    "first_spread": 27.668
+  },
+  {
+    "modern": true,
+    "size": 10,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 1,
+    "ms": 24.46154200000001,
+    "statements": 113,
+    "transactions": 11,
+    "totalTxMs": 24.141666999999643,
+    "samples": 0,
+    "lockSamples": 0,
+    "backends": [
+      [
+        7.9,
+        23664
+      ]
+    ],
+    "rate": 408.8049723112303,
+    "n": 10,
+    "max_lag": 1022.221,
+    "mean_lag": 1012.1767,
+    "first_spread": 20.377
+  },
+  {
+    "modern": true,
+    "size": 10,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 1,
+    "ms": 21.378959000000123,
+    "statements": 113,
+    "transactions": 11,
+    "totalTxMs": 21.12658300000021,
+    "samples": 0,
+    "lockSamples": 0,
+    "backends": [
+      [
+        7.9,
+        23696
+      ]
+    ],
+    "rate": 467.74962242080835,
+    "n": 10,
+    "max_lag": 1020.044,
+    "mean_lag": 1010.9009,
+    "first_spread": 18.412
+  },
+  {
+    "modern": true,
+    "size": 100,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 4,
+    "ms": 192.23937499999988,
+    "statements": 1115,
+    "transactions": 104,
+    "totalTxMs": 190.49382499999888,
+    "samples": 3,
+    "lockSamples": 0,
+    "backends": [
+      [
+        42.2,
+        25216
+      ]
+    ],
+    "rate": 520.1847956486545,
+    "n": 100,
+    "max_lag": 1192.621,
+    "mean_lag": 1098.85351,
+    "first_spread": 18.819
+  },
+  {
+    "modern": true,
+    "size": 100,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 4,
+    "ms": 189.16316700000016,
+    "statements": 1115,
+    "transactions": 104,
+    "totalTxMs": 187.6138759999999,
+    "samples": 3,
+    "lockSamples": 0,
+    "backends": [
+      [
+        53.3,
+        25712
+      ]
+    ],
+    "rate": 528.6441413829782,
+    "n": 100,
+    "max_lag": 1189.008,
+    "mean_lag": 1096.86962,
+    "first_spread": 18.908
+  },
+  {
+    "modern": true,
+    "size": 100,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 4,
+    "ms": 195.61041700000033,
+    "statements": 1115,
+    "transactions": 104,
+    "totalTxMs": 193.65812300000061,
+    "samples": 3,
+    "lockSamples": 0,
+    "backends": [
+      [
+        57.7,
+        26128
+      ]
+    ],
+    "rate": 511.2202178884974,
+    "n": 100,
+    "max_lag": 1195.67,
+    "mean_lag": 1096.23581,
+    "first_spread": 16.64
+  },
+  {
+    "modern": true,
+    "size": 500,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 20,
+    "ms": 844.3719169999999,
+    "statements": 5576,
+    "transactions": 520,
+    "totalTxMs": 840.8183789999985,
+    "samples": 16,
+    "lockSamples": 0,
+    "backends": [
+      [
+        64.2,
+        26576
+      ]
+    ],
+    "rate": 592.1561221226641,
+    "n": 500,
+    "max_lag": 1847.328,
+    "mean_lag": 1441.805572,
+    "first_spread": 16.651
+  },
+  {
+    "modern": true,
+    "size": 500,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 20,
+    "ms": 781.4633330000001,
+    "statements": 5575,
+    "transactions": 520,
+    "totalTxMs": 778.7401699999996,
+    "samples": 15,
+    "lockSamples": 0,
+    "backends": [
+      [
+        65.6,
+        25424
+      ]
+    ],
+    "rate": 639.8252853150819,
+    "n": 500,
+    "max_lag": 1791.08,
+    "mean_lag": 1401.450408,
+    "first_spread": 15.393
+  },
+  {
+    "modern": true,
+    "size": 500,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 20,
+    "ms": 774.7154579999997,
+    "statements": 5575,
+    "transactions": 520,
+    "totalTxMs": 771.8908260000053,
+    "samples": 15,
+    "lockSamples": 0,
+    "backends": [
+      [
+        66.4,
+        25936
+      ]
+    ],
+    "rate": 645.3982489142487,
+    "n": 500,
+    "max_lag": 1777.228,
+    "mean_lag": 1387.267094,
+    "first_spread": 15.222
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 40,
+    "ms": 1581.7647500000003,
+    "statements": 11151,
+    "transactions": 1040,
+    "totalTxMs": 1575.8382989999945,
+    "samples": 31,
+    "lockSamples": 0,
+    "backends": [
+      [
+        64.5,
+        26192
+      ]
+    ],
+    "rate": 632.2052631404258,
+    "n": 1000,
+    "max_lag": 2586.938,
+    "mean_lag": 1774.381768,
+    "first_spread": 17.566
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 40,
+    "ms": 2002.9961670000002,
+    "statements": 11160,
+    "transactions": 1040,
+    "totalTxMs": 1991.4790020000073,
+    "samples": 40,
+    "lockSamples": 0,
+    "backends": [
+      [
+        62.4,
+        26576
+      ]
+    ],
+    "rate": 499.2520786985609,
+    "n": 1000,
+    "max_lag": 3006.684,
+    "mean_lag": 2017.997538,
+    "first_spread": 15.217
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 40,
+    "ms": 1807.501959000001,
+    "statements": 11156,
+    "transactions": 1040,
+    "totalTxMs": 1800.7288470000112,
+    "samples": 36,
+    "lockSamples": 0,
+    "backends": [
+      [
+        63.3,
+        27520
+      ]
+    ],
+    "rate": 553.2497461597492,
+    "n": 1000,
+    "max_lag": 2812.314,
+    "mean_lag": 1890.541504,
+    "first_spread": 15.432
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 2,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 40,
+    "ms": 916.1801670000004,
+    "statements": 14069,
+    "transactions": 2017,
+    "totalTxMs": 1804.2515610000428,
+    "samples": 18,
+    "lockSamples": 0,
+    "backends": [
+      [
+        74.2,
+        27760
+      ],
+      [
+        71.2,
+        21312
+      ]
+    ],
+    "rate": 1091.488373159686,
+    "n": 1000,
+    "max_lag": 1928.185,
+    "mean_lag": 1463.766009,
+    "first_spread": 13.653
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 2,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 40,
+    "ms": 821.6979579999988,
+    "statements": 14076,
+    "transactions": 2020,
+    "totalTxMs": 1628.1716110000089,
+    "samples": 16,
+    "lockSamples": 0,
+    "backends": [
+      [
+        78.6,
+        27760
+      ],
+      [
+        77.8,
+        23104
+      ]
+    ],
+    "rate": 1216.99219313382,
+    "n": 1000,
+    "max_lag": 1826.685,
+    "mean_lag": 1415.643299,
+    "first_spread": 7.078
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 2,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 40,
+    "ms": 900.0520000000015,
+    "statements": 14078,
+    "transactions": 2020,
+    "totalTxMs": 1783.5815680000687,
+    "samples": 17,
+    "lockSamples": 0,
+    "backends": [
+      [
+        77.7,
+        27760
+      ],
+      [
+        77.2,
+        24832
+      ]
+    ],
+    "rate": 1111.0469172892215,
+    "n": 1000,
+    "max_lag": 1905.178,
+    "mean_lag": 1463.817301,
+    "first_spread": 7.215
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 1,
+    "batch": 100,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 10,
+    "ms": 1244.9281250000004,
+    "statements": 11054,
+    "transactions": 1010,
+    "totalTxMs": 1241.636260999996,
+    "samples": 24,
+    "lockSamples": 0,
+    "backends": [
+      [
+        0.6,
+        27760
+      ],
+      [
+        80.1,
+        28096
+      ]
+    ],
+    "rate": 803.2592243026075,
+    "n": 1000,
+    "max_lag": 2250.448,
+    "mean_lag": 1626.171873,
+    "first_spread": 13.524
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 1,
+    "batch": 100,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 10,
+    "ms": 1514.3697920000013,
+    "statements": 11060,
+    "transactions": 1010,
+    "totalTxMs": 1510.3433719999666,
+    "samples": 30,
+    "lockSamples": 0,
+    "backends": [
+      [
+        0,
+        27728
+      ],
+      [
+        68.8,
+        26544
+      ]
+    ],
+    "rate": 660.3406943817321,
+    "n": 1000,
+    "max_lag": 2519.149,
+    "mean_lag": 1748.357082,
+    "first_spread": 14.859
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 1,
+    "batch": 100,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 10,
+    "ms": 1855.4655829999992,
+    "statements": 11067,
+    "transactions": 1010,
+    "totalTxMs": 1849.6399470000433,
+    "samples": 37,
+    "lockSamples": 0,
+    "backends": [
+      [
+        0,
+        21040
+      ],
+      [
+        57.7,
+        23104
+      ]
+    ],
+    "rate": 538.9482883229532,
+    "n": 1000,
+    "max_lag": 2860.125,
+    "mean_lag": 1911.977803,
+    "first_spread": 15.801
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 1,
+    "trial": 0,
+    "calls": 40,
+    "ms": 2114.445208000001,
+    "statements": 11162,
+    "transactions": 1040,
+    "totalTxMs": 2107.4710380000215,
+    "samples": 42,
+    "lockSamples": 0,
+    "backends": [
+      [
+        0,
+        17120
+      ],
+      [
+        66.3,
+        21120
+      ]
+    ],
+    "rate": 472.93729637282684,
+    "n": 1000,
+    "max_lag": 3119.646,
+    "mean_lag": 1986.124074,
+    "first_spread": 0
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 1,
+    "trial": 1,
+    "calls": 40,
+    "ms": 2054.2206250000017,
+    "statements": 11161,
+    "transactions": 1040,
+    "totalTxMs": 2048.3717949999736,
+    "samples": 41,
+    "lockSamples": 0,
+    "backends": [
+      [
+        0,
+        16480
+      ],
+      [
+        70.8,
+        21936
+      ]
+    ],
+    "rate": 486.80262861249344,
+    "n": 1000,
+    "max_lag": 3060.449,
+    "mean_lag": 2010.884022,
+    "first_spread": 0
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 1,
+    "trial": 2,
+    "calls": 40,
+    "ms": 2306.8900829999984,
+    "statements": 11166,
+    "transactions": 1040,
+    "totalTxMs": 2296.4107870000116,
+    "samples": 46,
+    "lockSamples": 0,
+    "backends": [
+      [
+        67.8,
+        21024
+      ]
+    ],
+    "rate": 433.4840256886226,
+    "n": 1000,
+    "max_lag": 3311.711,
+    "mean_lag": 2102.860746,
+    "first_spread": 0
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 2,
+    "batch": 100,
+    "tenants": 5,
+    "trial": 0,
+    "calls": 32,
+    "ms": 1505.0595829999984,
+    "statements": 21563,
+    "transactions": 4511,
+    "totalTxMs": 2819.9945090000147,
+    "samples": 30,
+    "lockSamples": 0,
+    "backends": [
+      [
+        74.7,
+        22496
+      ],
+      [
+        68.1,
+        18464
+      ]
+    ],
+    "rate": 664.4255226140114,
+    "n": 1000,
+    "max_lag": 2510.753,
+    "mean_lag": 1693.235082,
+    "first_spread": 10.671
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 2,
+    "batch": 100,
+    "tenants": 5,
+    "trial": 1,
+    "calls": 34,
+    "ms": 1434.5879999999997,
+    "statements": 22047,
+    "transactions": 4673,
+    "totalTxMs": 2728.881495999998,
+    "samples": 28,
+    "lockSamples": 0,
+    "backends": [
+      [
+        80.7,
+        22896
+      ],
+      [
+        66.9,
+        20224
+      ]
+    ],
+    "rate": 697.0642442290052,
+    "n": 1000,
+    "max_lag": 2440.673,
+    "mean_lag": 1683.669545,
+    "first_spread": 5.832
+  },
+  {
+    "modern": true,
+    "size": 1000,
+    "clients": 2,
+    "batch": 100,
+    "tenants": 5,
+    "trial": 2,
+    "calls": 34,
+    "ms": 1519.339,
+    "statements": 22103,
+    "transactions": 4691,
+    "totalTxMs": 2875.4514900000795,
+    "samples": 30,
+    "lockSamples": 0,
+    "backends": [
+      [
+        70.9,
+        22816
+      ],
+      [
+        77,
+        21856
+      ]
+    ],
+    "rate": 658.1809589564936,
+    "n": 1000,
+    "max_lag": 2524.613,
+    "mean_lag": 1730.012208,
+    "first_spread": 3.516
+  },
+  {
+    "modern": true,
+    "size": 5000,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 0,
+    "calls": 200,
+    "ms": 10229.024916999999,
+    "statements": 55804,
+    "transactions": 5200,
+    "totalTxMs": 10199.220474999926,
+    "samples": 204,
+    "lockSamples": 0,
+    "backends": [
+      [
+        67,
+        26928
+      ]
+    ],
+    "rate": 488.80514424110095,
+    "n": 5000,
+    "max_lag": 11260.605,
+    "mean_lag": 6029.7264554,
+    "first_spread": 13.484
+  },
+  {
+    "modern": true,
+    "size": 5000,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 1,
+    "calls": 200,
+    "ms": 11432.088875000001,
+    "statements": 55828,
+    "transactions": 5200,
+    "totalTxMs": 11389.286386000014,
+    "samples": 228,
+    "lockSamples": 0,
+    "backends": [
+      [
+        66.3,
+        30928
+      ]
+    ],
+    "rate": 437.3653891839604,
+    "n": 5000,
+    "max_lag": 12464.579,
+    "mean_lag": 6620.945751,
+    "first_spread": 36.624
+  },
+  {
+    "modern": true,
+    "size": 5000,
+    "clients": 1,
+    "batch": 25,
+    "tenants": 10,
+    "trial": 2,
+    "calls": 200,
+    "ms": 11329.817541000004,
+    "statements": 55826,
+    "transactions": 5200,
+    "totalTxMs": 11292.675844000107,
+    "samples": 226,
+    "lockSamples": 0,
+    "backends": [
+      [
+        66.7,
+        37104
+      ]
+    ],
+    "rate": 441.3133734860381,
+    "n": 5000,
+    "max_lag": 12362.829,
+    "mean_lag": 6668.361217,
+    "first_spread": 16.678
+  }
+]

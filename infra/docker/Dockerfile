@@ -34,6 +34,7 @@ RUN packages/automation-engine/node_modules/.bin/playwright install --with-deps 
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o node -g node -m 0700 /ipc
 COPY infra/scripts/browser.mjs packages/automation-engine/browser.mjs
+COPY infra/scripts/admission.mjs packages/automation-engine/admission.mjs
 USER node
 CMD ["node","packages/automation-engine/browser.mjs"]
 

@@ -2,6 +2,7 @@ import { resolveTxt } from "node:dns/promises";
 import { z } from "zod";
 import { Definition, frequencies } from "../../packages/contracts/index.ts";
 import { ensure, fixture, type Tx } from "../../packages/database/index.ts";
+import { forecast } from "../../packages/database/queue.ts";
 
 export const name = z.string().trim().min(1).max(100);
 const address = z.url().transform((v, ctx) => {
@@ -202,10 +203,10 @@ export async function saveJourney(
 	);
 	if (j.minutes)
 		await c.query(
-			`insert into schedules values($1,$2,now()+make_interval(mins=>$2::int)-random()*interval '20 seconds')
-    on conflict(journey_id) do update set minutes=excluded.minutes,next_at=excluded.next_at`,
+			`insert into schedules(journey_id,minutes,next_at) values($1,$2,now()+make_interval(secs=>1+mod(abs(hashtext($1::uuid::text)::bigint),$2::int*60)))
+    on conflict(journey_id) do update set minutes=excluded.minutes,next_at=excluded.next_at,invalid_revision=null`,
 			[row.id, j.minutes],
 		);
 	else await c.query("delete from schedules where journey_id=$1", [row.id]);
-	return { id: row.id };
+	return { id: row.id, budget: await forecast(c, w) };
 }

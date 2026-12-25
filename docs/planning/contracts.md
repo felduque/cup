@@ -11,3 +11,34 @@ Use camelCase input as below, snake_case rows as returned by PostgreSQL, UUID id
 - Incidents: id,store_id,journey_id,status,first_at,last_at,resolved_at,occurrences,step_id,error,ack_at. GET `/incidents/:id` → `{incident,events:[{kind,at,run_id}]}`. POST `/incidents/:id/ack`. Deep link `/#incidents/:id`.
 - POST `/channels` `{kind:'SMTP'|'TELEGRAM'|'DISCORD',target,token?}`; list id,kind,target. SMTP takes an email; Telegram takes a chat ID and bot token. Discord takes the complete HTTPS `discord.com/api/webhooks/{id}/{token}` URL in `target` (also accepts `/api/v10/webhooks/`). No query, fragment, alternate host or redirect. Only the ID is returned for Discord; the secret is encrypted. POST `/channels/:id/test`. Deliveries: id,kind,status,created_at,attempts,channel_id.
 - Metrics: total,success,availability,coverage,average,p95,active_stores,active_journeys,open_incidents,series:[{at,total,failed}],worst:[{name,failed}],browser_seconds,queue_ms,retries,bytes,captures. Numbers; percentages 0–100 or null, timings ms. Success = passed / measured runs, availability = passed / measured scheduled runs, coverage = measured / terminal scheduled runs. Exclude infra and cancellations from site results.
+
+## Additive overview read models (MVP 1.1A)
+
+`GET /overview` keeps every existing field and adds `monitoring` and `consumption` for the authenticated tenant. They reuse `days`, `store`, and `journey`; `status` and `page` still apply to the run list only. All amounts are per workspace, timings in milliseconds, percentages 0–100. A value with no measurements is `null`, never `100`.
+
+| Field | Meaning |
+|---|---|
+| `monitoring.lag` | `samples`, `p50`, `p95`, `p99` of intended occurrence time to actual start, from recorded occurrences. |
+| `monitoring.queue` | `depth` (QUEUED), `oldest_ms`, `claims` started in range, `claimed_per_hour`, `claim_ms.{p50,p95}` from measured acquisition. |
+| `monitoring.leases.expired` | Executions whose worker lease expired in range. |
+| `monitoring.omissions` | `missed`, `denied` (quota, capacity, overlap), `invalid_configuration`, `other` (maintenance, verification, skipped) slots, plus `reasons:[{reason,occurrences,slots}]`. Slot ranges are clipped to the window like coverage. |
+| `monitoring.reservations` | `pending`, `reserved_ms`, `consumed_ms` from `workspace_budget`. |
+| `monitoring.reliability` | `terminal`, `infrastructure`, `internal` (terminal runs without infrastructure failure) and `site` (passed scheduled checks). Internal reliability is distinct from site availability. |
+| `monitoring.indicators` | `[{key,value,threshold,ok}]` for coverage, lag P95, queue depth, infrastructure rate and expired leases. `ok` is `null` while unmeasured. `thresholds.basis` is `indicator`: local guidance, not a service level agreement. |
+| `monitoring.dimensions` | Per-run rows (20) and grouped `stores`, `journeys`, `workspace` with `runs,browser,engine,queue_ms,duration_ms,attempts,steps,bytes,acquisition_ms,reserved_ms,consumed_ms`. Estimates (`reserved_ms`) stay separate from measured consumption (`consumed_ms`). |
+| `consumption` | `period_hours`, `warning` from the schedule forecast, `forecast.{runs,estimated_ms,period_hours}`, `runs.{limit,used,available}`, `ms.{limit,used,reserved,available}`, `actual.{runs,browser_ms,queue_ms,retries,bytes,captures}`, `rates`, `estimated.{runs,browser_ms,cost}`. |
+
+Configuration is environment-scoped and read per request; invalid values fall back to the documented defaults.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `CRP_THRESHOLD_COVERAGE` | `95` | Minimum coverage percentage indicator. |
+| `CRP_THRESHOLD_LAG_P95_MS` | `60000` | Maximum lag P95 indicator. |
+| `CRP_THRESHOLD_QUEUE_DEPTH` | `50` | Maximum queued executions indicator. |
+| `CRP_THRESHOLD_INFRA_RATE` | `1` | Maximum infrastructure failure percentage indicator. |
+| `CRP_THRESHOLD_EXPIRED_LEASES` | `0` | Maximum expired leases indicator. |
+| `CRP_RATE_CURRENCY` | `USD` | Currency label for estimated unit rates. |
+| `CRP_RATE_RUN` | unset | Estimated rate per run. |
+| `CRP_RATE_THOUSAND` | unset | Estimated rate per 1,000 runs. |
+
+`consumption.rates` always reports `basis:'estimated'` and `invoiced:false`. Estimates never stand in for billed costs, and raising a limit is not a capacity fix. Worker, fleet-slot and claim identity stay out of the payload: only the tenant's own runs and aggregates are returned.

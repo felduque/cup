@@ -1,17 +1,22 @@
 import { readFile } from "node:fs/promises";
-import { storefront } from "../../tests/store.ts";
 
 const role = process.argv[2];
+const roles = ["api", "execution"];
 if (
 	process.env.NODE_ENV !== "test" ||
 	process.env.CRP_TEST_STORE !== "1" ||
-	!["api", "worker"].includes(role)
+	!roles.includes(role)
 )
 	throw Error("This entry point is restricted to the local demo");
 
-// Verification and execution share a challenge but have separate loopbacks.
-const store = await storefront();
+// Only the API (verification) and the execution role (browsing) need the single
+// demo fixture; scheduler, notification and retention run the plain worker CLI.
+const store =
+	role === "api" || role === "execution"
+		? await (await import("../../tests/store.ts")).storefront()
+		: undefined;
 async function refresh() {
+	if (!store) return;
 	for (const key of ["token", "mode"]) {
 		store[key] = await readFile(`/demo/${key}`, "utf8")
 			.then((value) => value.trim())
@@ -22,11 +27,10 @@ async function refresh() {
 	}
 }
 await refresh();
-setInterval(refresh, 500).unref();
-if (role === "worker") {
-	process.once("SIGTERM", store.close);
-	process.once("SIGINT", store.close);
-	await import("../../apps/worker/main.ts");
-} else {
-	await import("../../apps/api/main.ts");
-}
+const sync = setInterval(refresh, 500);
+sync.unref();
+if (store)
+	for (const signal of ["SIGTERM", "SIGINT"])
+		process.once(signal, store.close);
+if (role === "execution") await import("../../apps/worker/main.ts");
+else await import("../../apps/api/main.ts");

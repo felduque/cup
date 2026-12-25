@@ -1,0 +1,249 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { createServer, connect } from "node:net";
+import { once } from "node:events";
+import { z } from "zod";
+import { db } from "../../packages/database/index.ts";
+import {
+	beat,
+	identity,
+	type Role,
+	type State,
+	type Worker,
+} from "../../packages/database/heartbeat.ts";
+import { claim, clean, perform, reconcile } from "./loop.ts";
+import { dispatch } from "./scheduler.ts";
+import { deliver } from "./alerts.ts";
+import { progress } from "./health.ts";
+
+// The API is not a worker command: it owns its own lifetime in apps/api/main.ts.
+export type WorkerRole = Exclude<Role, "api">;
+
+const number = (name: string, fallback: number, max: number) =>
+	z.coerce.number().int().min(1).max(max).parse(process.env[name] ?? fallback);
+
+export function configuration(role: WorkerRole) {
+	const slots = role === "execution" ? number("WORKER_SLOTS", 1, 8) : 0;
+	const concurrency = number("CONCURRENCY", 1, 256);
+	if (slots > concurrency)
+		throw Error(
+			`WORKER_SLOTS (${slots}) cannot exceed CONCURRENCY (${concurrency})`,
+		);
+	return {
+		slots,
+		concurrency,
+		pollMs: number("EXECUTION_POLL_MS", 1000, 60000),
+		reconcileMs: number("RECONCILE_INTERVAL_MS", 2000, 300000),
+		scheduleMs: number("SCHEDULE_INTERVAL_MS", 1000, 60000),
+		deliveryMs: number("DELIVERY_INTERVAL_MS", 1000, 60000),
+		retentionMs: number("RETENTION_INTERVAL_MS", 60000, 3600000),
+		drainMs: number("DRAIN_TIMEOUT_MS", 130000, 600000),
+	};
+}
+
+// The bridge is a transparent pipe, not a pool: every admitted connection gets
+// its own upstream launch from the browser service. Admission is bounded by the
+// execution slot count so a stalled browser can never accumulate processes.
+async function bridge(max: number) {
+	let active = 0;
+	const server = createServer((client) => {
+		if (active >= max) {
+			console.error(JSON.stringify({ event: "bridge.rejected", active, max }));
+			client.destroy();
+			return;
+		}
+		active++;
+		const upstream = connect("/ipc/browser.sock");
+		let released = false;
+		const release = () => {
+			if (released) return;
+			released = true;
+			active--;
+		};
+		client
+			.on("error", () => upstream.destroy())
+			.on("close", () => {
+				release();
+				upstream.destroy();
+			});
+		upstream
+			.on("error", () => client.destroy())
+			.on("close", () => {
+				release();
+				client.destroy();
+			});
+		client.pipe(upstream).pipe(client);
+	});
+	server.unref();
+	server.listen(4390, "127.0.0.1");
+	await once(server, "listening");
+	process.env.BROWSER_WS = "ws://127.0.0.1:4390/session";
+	return server;
+}
+
+export async function start(role: WorkerRole) {
+	const config = configuration(role);
+	const worker: Worker = identity(role, config.slots);
+	let state: State = "ready";
+	let stopping = false;
+	let occupied = 0;
+	const loops: Promise<void>[] = [];
+	const log = (event: string, extra: Record<string, unknown> = {}) =>
+		console.log(JSON.stringify({ event, role, worker: worker.id, ...extra }));
+	const failure = (event: string) =>
+		console.error(
+			JSON.stringify({ event: `${role}.${event}`, role, worker: worker.id }),
+		);
+	// A failed cycle is visible in the role's own probe; it never terminates the
+	// process, because database, browser and email failures are expected states.
+	const mark = async (ok: boolean) => {
+		progress(role, ok);
+		if (!ok) return;
+		await beat(worker, state, occupied, true).catch(() =>
+			failure("heartbeat"),
+		);
+	};
+	const run = (task: Promise<void>, event: string) => {
+		loops.push(
+			task.catch(() => {
+				failure(event);
+			}),
+		);
+	};
+	// Sleep in short slices so a drain does not wait out a long retention or
+	// reconcile interval. In-flight work still finishes; only idle time is cut.
+	const nap = async (ms: number) => {
+		const until = Date.now() + ms;
+		while (!stopping && Date.now() < until)
+			await delay(Math.max(0, Math.min(100, until - Date.now())));
+	};
+	const every = (ms: number, task: () => Promise<void>) =>
+		run(
+			(async () => {
+				while (!stopping) {
+					await task();
+					await nap(ms);
+				}
+			})(),
+			"loop",
+		);
+	async function slot(index: number) {
+		while (!stopping) {
+			let lease: Awaited<ReturnType<typeof claim>>;
+			try {
+				lease = await claim(worker.id, index);
+			} catch {
+				failure("claim");
+				await mark(false);
+				await nap(config.pollMs);
+				continue;
+			}
+			await mark(true);
+			if (!lease) {
+				await nap(config.pollMs);
+				continue;
+			}
+			occupied++;
+			log("execute", { slot: index, execution: lease.id });
+			try {
+				await perform(lease);
+				await mark(true);
+			} catch {
+				failure("perform");
+				await mark(false);
+			} finally {
+				occupied--;
+			}
+		}
+	}
+
+	log("role.start", {
+		slots: config.slots,
+		concurrency: config.concurrency,
+		region: worker.region,
+		protocol: worker.protocol,
+	});
+	await beat(worker, state, occupied).catch(() => failure("heartbeat"));
+	// Start unhealthy: the probe only passes after a real cycle succeeds.
+	progress(role, false);
+
+	const liveness = setInterval(() => {
+		if (!stopping)
+			beat(worker, state, occupied).catch(() => failure("heartbeat"));
+	}, 10000);
+
+	if (role === "execution") {
+		if (
+			process.env.NODE_ENV === "production" ||
+			process.env.CRP_BROWSER_IPC === "1"
+		)
+			await bridge(config.slots);
+		for (let index = 0; index < config.slots; index++)
+			run(slot(index), "slot");
+		run(
+			(async () => {
+				while (!stopping) {
+					try {
+						const expired = await reconcile();
+						await mark(true);
+						if (expired) log("reconcile", { expired });
+					} catch {
+						failure("reconcile");
+						await mark(false);
+					}
+					await nap(config.reconcileMs);
+				}
+			})(),
+			"reconcile",
+		);
+	} else if (role === "scheduler")
+		every(config.scheduleMs, async () => {
+			try {
+				const processed = await dispatch();
+				await mark(true);
+				if (processed) log("dispatch", { processed });
+			} catch {
+				failure("dispatch");
+				await mark(false);
+			}
+		});
+	else if (role === "notification")
+		every(config.deliveryMs, async () => {
+			try {
+				await deliver();
+				await mark(true);
+			} catch {
+				failure("deliver");
+				await mark(false);
+			}
+		});
+	else
+		every(config.retentionMs, async () => {
+			try {
+				await clean();
+				await mark(true);
+			} catch {
+				failure("retention");
+				await mark(false);
+			}
+		});
+
+	return {
+		worker,
+		async stop() {
+			if (stopping) return;
+			stopping = true;
+			clearInterval(liveness);
+			state = "draining";
+			progress(role, false);
+			await beat(worker, state, occupied).catch(() => failure("heartbeat"));
+			await Promise.race([
+				Promise.allSettled(loops),
+				delay(config.drainMs).then(() => failure("drain_timeout")),
+			]);
+			await beat(worker, "stopped", 0)
+				.catch(() => failure("heartbeat"))
+				.then(() => db.end());
+			log("role.drained", { occupied });
+		},
+	};
+}

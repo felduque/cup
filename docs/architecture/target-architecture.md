@@ -16,7 +16,7 @@ flowchart LR
   W --> N[Notification providers]
 ```
 
-`apps/worker/main.ts` awaits one `tick()` then sleeps one second. `loop.ts` dispatches **one** due schedule, claims **one** execution, waits for its retries, then processes **one** notification. Cleanup can add work. `infra/scripts/browser.mjs` rejects a second session while busy. The configured global ceiling (1 by default, validator maximum 8) is not a pool. Adding replicas without changing the ceiling, pairing sockets and sharing evidence is insufficient. Native results bypass that IPC boundary.
+At assessment baseline `8b95900`, `apps/worker/main.ts` awaited one `tick()` then slept one second. The same loop handled one schedule, one execution and one notification, and the browser accepted one session. See the [1.1A execution plane](execution-plane.md) for the separate roles and bounded concurrent launches. Native results bypass the Compose IPC boundary.
 
 ## Recommended interfaces (incremental)
 

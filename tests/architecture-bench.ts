@@ -403,9 +403,9 @@ async function browserPoc(rounds: number) {
  * Isolated database and queue measurements.
  *
  * Measured through real code paths: `migrate()`, `enqueue()`, the worker `tick()` dispatch
- * step, `deliver()` against a local SMTP sink and `overview()` from the API layer. Steps whose
- * implementation is module-private in the worker (`claim()`, `persist()`) are reproduced as
- * SQL equivalents copied from apps/worker/loop.ts and labelled as such; their observable
+ * step, `deliver()` against a local SMTP sink and `overview()` from the API layer. Historical
+ * claim and persistence proxies from 8b95900 are retained for baseline comparison only.
+ * Use execution-bench.ts to time the actual 1.1A implementation. The old proxies' observable
  * invariants (global limit, per-workspace concurrency, single claim token, skip-locked losers)
  * are asserted, not assumed.
  */
@@ -700,8 +700,7 @@ async function databaseBench() {
 		for (let round = 0; round < 4; round++) {
 			await db.query("update executions set status='QUEUED',claim=null,started_at=null where id=any($1::uuid[])", [contenders]);
 			const start = performance.now();
-			// claim() takes pg_advisory_xact_lock(71001) before reading the budget; without it the
-			// global-limit subquery races and would over-claim. Copied verbatim from loop.ts.
+			// Only the historical implementation used this global advisory lock.
 			const claimed = await Promise.all(
 				Array.from({ length: 8 }, () =>
 					tx(async (c) => {
@@ -728,7 +727,7 @@ async function databaseBench() {
 		}
 		assert.ok(claimRounds > 0, "concurrent claims never acquired a run");
 		results.push({
-			engine: "SQL equivalent of apps/worker/loop.ts claim()",
+			engine: "Historical SQL proxy (8b95900), not the current claim path",
 			metric: "concurrent claim (8 contenders, limit 2)",
 			latencyMs: summary(claimLatencies),
 			claimsObserved: claimRounds,
@@ -785,7 +784,7 @@ async function databaseBench() {
 		);
 		assert.ok(persisted.rows[0].attempts >= 12, "completion writes did not persist attempts");
 		results.push({
-			engine: "SQL equivalent of apps/worker/loop.ts persist()",
+			engine: "Historical SQL proxy (8b95900), not the current persistence path",
 			metric: "completion persistence (usage, artifact, attempt, status)",
 			latencyMs: summary(persistLatencies),
 		});

@@ -1,0 +1,9 @@
+# Tenant budget, not fleet capacity
+
+The existing `daily_runs` and `daily_seconds` columns remain 500 runs and 3,600 seconds by default. They are limits **per configured window** (`period_hours`, 1–168, default 24; UTC windows anchored to the Unix epoch). `estimate_ms` defaults to 10,000. Operators should change these values together at a quiet boundary after draining outstanding work. There is no billing integration.
+
+`forecast()` returns a non-blocking warning in the journey save response, computed before commit. For each active store and journey, sum the ceiling of window minutes divided by cadence. Five 15-minute journeys at ten seconds require 480 × 10 = 4,800 seconds per day. Change cadence, reduce work or explicitly allocate a compatible budget. Do not silently raise limits. Forecast excludes manual checks and retries and is not a promise of admission.
+
+Every admission path locks the workspace, then reads `workspace_budget` in a fresh statement. A queued or running execution reserves `min(estimate_ms, timeoutMs)`; `reserved_ms` preserves the original estimate. Usage is accumulated by run across attempts. Remaining reservation = max(0, estimate − actual). Terminal status releases that remainder atomically, including on cancellation or lease expiry. Actual milliseconds are assigned to the admission window. Unspent reservations from earlier windows still count while active. Lost-worker work without a committed attempt has unknown consumption, not an inferred charge.
+
+The admission check is conservative, not a hard execution deadline: overrun is recorded and reduces the next admission budget. A run counts once, including a cancelled admission. Retain history for at least the longest active period. `queue_limit` bounds waiting jobs per tenant independently (default 100). Global running slots and store/workspace concurrency are separate from this commercial policy.

@@ -102,7 +102,7 @@ Per grid row, with `p` the attempt failure rate and `r` the retry count:
 
 Three choices deserve explicit justification:
 
-- **The one-second loop sleep is provisioning, not browser time.** `apps/worker/main.ts` delays 1000 ms after each tick, so a slot is held for browser time plus that second. Mean *browser* concurrency reports attempt seconds; mean *slot* concurrency adds the sleep and feeds peak and workers.
+- **The one-second loop sleep is a historical provisioning assumption.** At `8b95900` the worker delayed 1000 ms after each tick. The calculator retains that baseline. In 1.1A the execution loop polls after an empty claim or error, not after every successful run. Do not interpret baseline slot seconds as measured 1.1A capacity.
 - **The 900 B history metadata is database growth, not evidence.** Run rows live in PostgreSQL under `historyRetentionDays`. They are never PNG bytes, never part of the workspace artifact budget, and never billed as object storage or transfer.
 - **Retention is weighted per attempt.** Attempts per day already includes retries. For 240 runs/day at 50% failure and two retries, expect 420 attempts: 210 successful and 210 failed. At 600,000 bytes per attempt this retains 2.142 GB, not 3.7485 GB.
 

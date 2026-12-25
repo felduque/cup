@@ -82,14 +82,21 @@ const { db } = await import("../../packages/database/index.ts");
 await migrate();
 const { app } = await import("../../apps/api/server.ts");
 const api = app().listen(4300, "127.0.0.1");
-const worker = spawn(
-	process.execPath,
-	["--import", "tsx", "apps/worker/main.ts"],
-	{ stdio: "inherit" },
+// One process per role, exactly like Compose: a failing scheduler or notifier
+// must not take the browser executor down with it.
+const roles = ["execution", "scheduler", "notification", "retention"] as const;
+const workers = roles.map((role) =>
+	spawn(
+		process.execPath,
+		["--import", "tsx", "apps/worker/main.ts", role],
+		{ stdio: "inherit" },
+	),
 );
-const workerStopped = new Promise<void>((resolve) => {
-	worker.once("exit", () => resolve());
-});
+const workersStopped = Promise.all(
+	workers.map(
+		(worker) => new Promise<void>((resolve) => worker.once("exit", () => resolve())),
+	),
+);
 console.log(
 	"Local only: http://127.0.0.1:4300 · store http://127.0.0.1:4319 · mailbox .local",
 );
@@ -106,10 +113,10 @@ async function close() {
 	if (closing) return;
 	closing = true;
 	clearInterval(sync);
-	worker.kill("SIGTERM");
+	for (const worker of workers) worker.kill("SIGTERM");
 	api.close();
 	api.closeAllConnections();
-	await workerStopped;
+	await workersStopped;
 	store.close();
 	smtp.close();
 	await db.end();
@@ -124,9 +131,10 @@ pg.once("exit", () => {
 });
 process.once("SIGINT", close);
 process.once("SIGTERM", close);
-worker.once("exit", () => {
-	if (!closing) {
-		process.exitCode = 1;
-		void close();
-	}
-});
+for (const worker of workers)
+	worker.once("exit", () => {
+		if (!closing) {
+			process.exitCode = 1;
+			void close();
+		}
+	});

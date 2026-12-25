@@ -28,6 +28,7 @@
 !infra/
 !infra/scripts/
 !infra/scripts/browser.mjs
+!infra/scripts/admission.mjs
 !infra/scripts/container-demo.mjs
 !tests/
 !tests/store.ts

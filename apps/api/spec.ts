@@ -109,3 +109,8 @@ export const openapi = {
 		},
 	},
 };
+const overviewOperation = paths["/api/w/{workspace}/overview"] as {
+	get: Record<string, unknown>;
+};
+overviewOperation.get.description =
+	"Additive `monitoring` (lag, queue, omissions, reservations, reliability, configurable indicators, per-run and grouped dimensions) and `consumption` (budget, forecast, estimated rates, measured actuals) read models. Same tenant filters as the run list. `basis: \"indicator\"` thresholds are local guidance, not a service level agreement; estimates are never invoiced. See docs/planning/contracts.md.";

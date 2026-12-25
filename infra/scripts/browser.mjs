@@ -1,6 +1,15 @@
 import { chromium } from "playwright";
 import { connect, createServer } from "node:net";
 import { unlink } from "node:fs/promises";
+import { admissionGate } from "./admission.mjs";
+
+// Admission is positional so the container needs no environment (and therefore
+// no credentials). Default stays one session; the count must match the
+// execution slot count passed by Compose.
+const admission = Number(process.argv[2] ?? 1);
+if (!Number.isInteger(admission) || admission < 1 || admission > 8)
+	throw Error("Invalid browser admission");
+
 const path = "/ipc/browser.sock";
 await unlink(path).catch((err) => {
 	if (err.code !== "ENOENT") throw err;
@@ -18,17 +27,23 @@ function launch() {
 // retain or share the probe process with a tenant.
 const startup = await launch();
 await startup.close();
-let busy = false;
+const gate = admissionGate(admission);
 createServer(async (client) => {
-	if (busy) {
+	// Bounded admission: excess connections are rejected, never queued into an
+	// unbounded pile of browser processes. There is no pool: each admitted
+	// connection gets its own fresh, sandboxed launch that is killed on close.
+	const abort = new AbortController();
+	client.on("error", () => client.destroy()).on("close", () => abort.abort());
+	if (!(await gate.acquire())) {
+		console.error(
+			JSON.stringify({ event: "browser.rejected", admission }),
+		);
 		client.destroy();
 		return;
 	}
-	busy = true;
-	const abort = new AbortController();
-	client.on("error", () => client.destroy()).on("close", () => abort.abort());
 	let browser;
 	try {
+		if (abort.signal.aborted) return;
 		browser = await launch();
 		if (abort.signal.aborted) return;
 		const upstream = connect(
@@ -39,23 +54,20 @@ createServer(async (client) => {
 			.on("error", () => client.destroy())
 			.on("close", () => client.destroy());
 		client.pipe(upstream).pipe(client);
+		// Hold the launch for exactly as long as this connection lives, then kill
+		// it. A run may legitimately take longer than any fixed timer, so the
+		// connection is the only lifetime bound; admission caps the process count.
 		await new Promise((resolve) => {
-			const timer = setTimeout(() => client.destroy(), 130000);
-			abort.signal.addEventListener(
-				"abort",
-				() => {
-					clearTimeout(timer);
-					resolve();
-				},
-				{ once: true },
-			);
+			abort.signal.addEventListener("abort", resolve, { once: true });
 		});
 		upstream.destroy();
 	} catch {
 		console.error(JSON.stringify({ event: "browser.launch_failed" }));
 	} finally {
 		client.destroy();
-		await browser?.kill().catch(() => {});
-		busy = false;
+		if (!(await gate.release(browser ? browser.kill() : Promise.resolve()))) {
+			console.error(JSON.stringify({ event: "browser.cleanup_failed" }));
+			process.exit(1);
+		}
 	}
 }).listen(path);

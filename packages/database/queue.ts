@@ -2,6 +2,27 @@ import { Definition, type Job } from "../contracts/index.ts";
 import { ensure, type Tx, fixture, open } from "./index.ts";
 
 export const verified = "verified_at > now()-interval '30 days'";
+export async function forecast(c: Tx, workspace: string) {
+	const row = (
+		await c.query(
+			`select w.daily_runs,w.daily_seconds,w.period_hours,w.estimate_ms,
+		coalesce(sum(ceil(w.period_hours*60.0/p.minutes)) filter
+		(where j.active and s.active and not s.archived),0)::bigint runs
+		from workspaces w left join journeys j on j.workspace_id=w.id
+		left join stores s on j.store_id=s.id left join schedules p on p.journey_id=j.id
+		where w.id=$1 group by w.id`,
+			[workspace],
+		)
+	).rows[0];
+	const runs = Number(row.runs);
+	const estimatedMs = runs * row.estimate_ms;
+	return {
+		periodHours: row.period_hours,
+		runs,
+		estimatedMs,
+		warning: runs > row.daily_runs || estimatedMs > row.daily_seconds * 1000,
+	};
+}
 export async function enqueue(
 	c: Tx,
 	w: string,
@@ -37,7 +58,9 @@ export async function enqueue(
 		409,
 		"Monitoring paused",
 	);
-	const d = Definition.parse(j.definition);
+	const parsed = Definition.safeParse(j.definition);
+	ensure(parsed.success, 400, "Invalid configuration");
+	const d = parsed.data;
 	ensure(
 		!until || d.steps.some((s) => s.id === until && s.enabled),
 		400,
@@ -63,15 +86,32 @@ export async function enqueue(
 		409,
 		"Verify all navigation domains",
 	);
+	// Re-check after acquiring the workspace lock: another client may have just committed.
+	if (key) {
+		const previous = (
+			await c.query(
+				"select id,journey_id from executions where workspace_id=$1 and request_key=$2",
+				[w, key],
+			)
+		).rows[0];
+		if (previous) {
+			ensure(previous.journey_id === id, 409, "Key already in use");
+			return { id: previous.id };
+		}
+	}
 	const quota = (
-		await c.query(
-			`select count(*)::int runs, coalesce(sum(u.browser_ms),0)::int ms from executions e left join usage u on e.id=u.run_id
-    where e.workspace_id=$1 and queued_at>=date_trunc('day',now())`,
-			[w],
-		)
+		await c.query("select * from workspace_budget where workspace_id=$1", [w])
 	).rows[0];
+	const estimate = Math.min(quota.estimate_ms, d.timeoutMs);
 	ensure(
-		quota.runs < j.daily_runs && quota.ms < j.daily_seconds * 1000,
+		Number(quota.queued) < quota.queue_limit,
+		429,
+		"Queue capacity reached",
+	);
+	ensure(
+		Number(quota.used_runs) < quota.run_limit &&
+			Number(quota.used_ms) + Number(quota.pending_ms) + estimate <=
+				Number(quota.limit_ms),
 		429,
 		"Daily limit reached",
 	);
@@ -84,8 +124,8 @@ export async function enqueue(
 	};
 	const row = (
 		await c.query(
-			`insert into executions(workspace_id,store_id,journey_id,revision,kind,device,until_id,snapshot,request_key)
-    values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict do nothing returning id`,
+			`insert into executions(workspace_id,store_id,journey_id,revision,kind,device,until_id,snapshot,request_key,reserved_ms)
+    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict do nothing returning id`,
 			[
 				w,
 				j.store_id,
@@ -96,6 +136,7 @@ export async function enqueue(
 				until,
 				snapshot,
 				key,
+				estimate,
 			],
 		)
 	).rows[0];

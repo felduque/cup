@@ -1,0 +1,270 @@
+{
+  "stats": [
+    {
+      "count": 10000,
+      "sizes": [
+        {
+          "relname": "attempts",
+          "heap": 2080768,
+          "indexes": 606208
+        },
+        {
+          "relname": "executions",
+          "heap": 10272768,
+          "indexes": 1089536
+        },
+        {
+          "relname": "incidents",
+          "heap": 90112,
+          "indexes": 81920
+        },
+        {
+          "relname": "occurrences",
+          "heap": 1204224,
+          "indexes": 1507328
+        },
+        {
+          "relname": "usage",
+          "heap": 876544,
+          "indexes": 409600
+        }
+      ],
+      "queries": [
+        {
+          "days": 1,
+          "page": 1,
+          "times": [
+            8.87,
+            10.27,
+            10.58
+          ]
+        },
+        {
+          "days": 7,
+          "page": 1,
+          "times": [
+            11.84,
+            13.48,
+            15.08
+          ]
+        },
+        {
+          "days": 30,
+          "page": 1,
+          "times": [
+            14.26,
+            14.38,
+            14.47
+          ]
+        },
+        {
+          "days": 30,
+          "page": 10,
+          "times": [
+            14.84,
+            15.13,
+            15.56
+          ]
+        }
+      ],
+      "plans": [
+        {
+          "ms": 0.083,
+          "blocks": 253,
+          "nodes": [
+            "\"Node Type\":\"Limit\"",
+            "\"Node Type\":\"Incremental Sort\"",
+            "\"Node Type\":\"Index Scan\""
+          ]
+        },
+        {
+          "ms": 0.084,
+          "blocks": 83,
+          "nodes": [
+            "\"Node Type\":\"Aggregate\"",
+            "\"Node Type\":\"Bitmap Heap Scan\"",
+            "\"Node Type\":\"Bitmap Index Scan\""
+          ]
+        }
+      ]
+    },
+    {
+      "count": 50000,
+      "sizes": [
+        {
+          "relname": "attempts",
+          "heap": 10272768,
+          "indexes": 2564096
+        },
+        {
+          "relname": "executions",
+          "heap": 51240960,
+          "indexes": 5406720
+        },
+        {
+          "relname": "incidents",
+          "heap": 303104,
+          "indexes": 188416
+        },
+        {
+          "relname": "occurrences",
+          "heap": 5890048,
+          "indexes": 7618560
+        },
+        {
+          "relname": "usage",
+          "heap": 4251648,
+          "indexes": 2260992
+        }
+      ],
+      "queries": [
+        {
+          "days": 1,
+          "page": 1,
+          "times": [
+            21.75,
+            21.81,
+            22.53
+          ]
+        },
+        {
+          "days": 7,
+          "page": 1,
+          "times": [
+            36.34,
+            40.15,
+            46.1
+          ]
+        },
+        {
+          "days": 30,
+          "page": 1,
+          "times": [
+            59.43,
+            62.08,
+            66.03
+          ]
+        },
+        {
+          "days": 30,
+          "page": 10,
+          "times": [
+            58.26,
+            58.38,
+            59.91
+          ]
+        }
+      ],
+      "plans": [
+        {
+          "ms": 0.089,
+          "blocks": 255,
+          "nodes": [
+            "\"Node Type\":\"Limit\"",
+            "\"Node Type\":\"Incremental Sort\"",
+            "\"Node Type\":\"Index Scan\""
+          ]
+        },
+        {
+          "ms": 0.59,
+          "blocks": 1351,
+          "nodes": [
+            "\"Node Type\":\"Aggregate\"",
+            "\"Node Type\":\"Bitmap Heap Scan\"",
+            "\"Node Type\":\"Bitmap Index Scan\""
+          ]
+        }
+      ]
+    },
+    {
+      "count": 100000,
+      "sizes": [
+        {
+          "relname": "attempts",
+          "heap": 20512768,
+          "indexes": 5120000
+        },
+        {
+          "relname": "executions",
+          "heap": 102457344,
+          "indexes": 10715136
+        },
+        {
+          "relname": "incidents",
+          "heap": 573440,
+          "indexes": 352256
+        },
+        {
+          "relname": "occurrences",
+          "heap": 11739136,
+          "indexes": 15253504
+        },
+        {
+          "relname": "usage",
+          "heap": 8470528,
+          "indexes": 4448256
+        }
+      ],
+      "queries": [
+        {
+          "days": 1,
+          "page": 1,
+          "times": [
+            24.67,
+            28.55,
+            31.9
+          ]
+        },
+        {
+          "days": 7,
+          "page": 1,
+          "times": [
+            62.04,
+            62.2,
+            62.49
+          ]
+        },
+        {
+          "days": 30,
+          "page": 1,
+          "times": [
+            94.58,
+            95.39,
+            147.69
+          ]
+        },
+        {
+          "days": 30,
+          "page": 10,
+          "times": [
+            94.22,
+            94.49,
+            96.01
+          ]
+        }
+      ],
+      "plans": [
+        {
+          "ms": 0.122,
+          "blocks": 255,
+          "nodes": [
+            "\"Node Type\":\"Limit\"",
+            "\"Node Type\":\"Incremental Sort\"",
+            "\"Node Type\":\"Index Scan\""
+          ]
+        },
+        {
+          "ms": 1.453,
+          "blocks": 2934,
+          "nodes": [
+            "\"Node Type\":\"Aggregate\"",
+            "\"Node Type\":\"Bitmap Heap Scan\"",
+            "\"Node Type\":\"Bitmap Index Scan\""
+          ]
+        }
+      ]
+    }
+  ],
+  "cleanupMs": 257.72933399999965,
+  "removed": 100
+}
