@@ -1,0 +1,47 @@
+# Disposable validation overlay, never a production entrypoint.
+x-image: &image
+  image: ${COMPOSE_PROJECT_NAME:?}-app:local
+  pull_policy: never
+services:
+  migrate:
+    <<: *image
+    mem_limit: 256m
+  db:
+    cpus: 0.35
+    mem_limit: 384m
+  browser:
+    command: ["node", "packages/automation-engine/browser.mjs", "${CONCURRENCY:?}"]
+    image: ${COMPOSE_PROJECT_NAME:?}-browser:local
+    pull_policy: never
+    cpus: 0.80
+    mem_limit: 768m
+  api:
+    <<: *image
+    cpus: 0.20
+    mem_limit: 192m
+  worker:
+    <<: *image
+    cpus: 0.30
+    mem_limit: 224m
+    networks: !override [data]
+  scheduler:
+    <<: *image
+    cpus: 0.10
+    mem_limit: 128m
+  notification:
+    <<: *image
+    cpus: 0.10
+    mem_limit: 128m
+    networks: !override [data, sink]
+  retention:
+    <<: *image
+    cpus: 0.10
+    mem_limit: 128m
+    networks: !override [data]
+  mail:
+    cpus: 0.05
+    mem_limit: 96m
+    ports: !override ["127.0.0.1:${RUNTIME_MAIL_PORT:?}:8025"]
+    networks: !override [outbound, sink]
+networks:
+  sink: {internal: true}

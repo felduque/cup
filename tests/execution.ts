@@ -58,8 +58,17 @@ test("concurrent scheduling, admission and fenced execution", async (t) => {
 	const owners = Array.from({ length: 6 }, () => crypto.randomUUID());
 	const competing = await Promise.all(owners.map(() => claim(owners[0], 0)));
 	assert.equal(competing.filter(Boolean).length, 1);
+	// Put the already occupied owner first: its duplicate poll must not take
+	// the last free fleet slot away from the only fresh claimant.
+	const [duplicate, fresh] = await Promise.all([
+		claim(owners[0], 0),
+		claim(owners[1], 0),
+	]);
+	assert.equal(duplicate, undefined);
+	assert.ok(fresh);
 	const claims = [
 		...competing,
+		fresh,
 		...(await Promise.all(owners.map((id) => claim(id, 0)))),
 	].filter((x) => x !== undefined);
 	assert.equal(claims.length, 2);

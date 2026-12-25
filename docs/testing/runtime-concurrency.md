@@ -1,0 +1,9 @@
+# Two slot handoff failures reproduced locally
+
+**Browser.** In the first sustained test the 40th request failed with a socket hang-up. A natural scheduled job had just completed and the sidecar logged `browser.rejected` with one active slot. There were no restarts or OOM events. The execution worker could finish before the browser server finished killing its child. Independent reproduction with controlled teardown rejected 10/10 successors before the fix, none after.
+
+`admissionGate` lets at most one successor reserve each **closing** slot. It cannot launch until teardown resolves. A genuinely occupied slot still rejects excess requests; no live session is reused. Failed teardown cannot transfer capacity. The sidecar exits on an unconfirmed kill to avoid leaving an untracked process; this may interrupt other active sessions. No automatic replay. Both the ordinary Dockerfile and the offline validation image must copy the helper next to the launcher.
+
+**Fleet.** A duplicate poll for a busy owner could lock the final free fleet slot before discovering that it could not claim it. Concurrent fresh owners saw `SKIP LOCKED` and returned empty. `tests/execution.ts` failed twice in three focused baseline repeats. Check occupancy under the owner advisory lock before selecting a fleet row; retain the post-lock check and unique indexes. The independent probe saw 2/40 misses before and 0/40 after. This prevents avoidable missed polls, not a general guarantee of fairness.
+
+Run `node --import tsx --test tests/browser-handoff.test.mjs tests/docker.test.ts` and `node --import tsx --test tests/execution.ts` in an isolated test checkout with free fixture ports. The first command explicitly includes the `.mjs` tests outside `npm test`. The browser and fleet fixes are independent: the successful soak measured the browser change before the fleet precheck was added.

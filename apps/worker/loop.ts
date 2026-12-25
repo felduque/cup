@@ -70,6 +70,14 @@ export async function claim(
 			[owner, slot],
 		);
 		if (!poll.rows[0].acquired) return;
+		// A busy owner must not lock the last free fleet slot while other
+		// owners are polling with SKIP LOCKED. Keep the post-lock recheck.
+		const busy = await c.query(
+			`select 1 from executions where status='RUNNING'
+				and owner_id=$1 and owner_slot=$2`,
+			[owner, slot],
+		);
+		if (busy.rowCount) return;
 		const fleet = (
 			await c.query(
 				`select f.slot from fleet_slots f where f.slot<=$1

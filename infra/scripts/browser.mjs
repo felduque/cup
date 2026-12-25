@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { connect, createServer } from "node:net";
 import { unlink } from "node:fs/promises";
+import { admissionGate } from "./admission.mjs";
 
 // Admission is positional so the container needs no environment (and therefore
 // no credentials). Default stays one session; the count must match the
@@ -26,23 +27,23 @@ function launch() {
 // retain or share the probe process with a tenant.
 const startup = await launch();
 await startup.close();
-let active = 0;
+const gate = admissionGate(admission);
 createServer(async (client) => {
 	// Bounded admission: excess connections are rejected, never queued into an
 	// unbounded pile of browser processes. There is no pool: each admitted
 	// connection gets its own fresh, sandboxed launch that is killed on close.
-	if (active >= admission) {
+	const abort = new AbortController();
+	client.on("error", () => client.destroy()).on("close", () => abort.abort());
+	if (!(await gate.acquire())) {
 		console.error(
-			JSON.stringify({ event: "browser.rejected", active, admission }),
+			JSON.stringify({ event: "browser.rejected", admission }),
 		);
 		client.destroy();
 		return;
 	}
-	active++;
-	const abort = new AbortController();
-	client.on("error", () => client.destroy()).on("close", () => abort.abort());
 	let browser;
 	try {
+		if (abort.signal.aborted) return;
 		browser = await launch();
 		if (abort.signal.aborted) return;
 		const upstream = connect(
@@ -64,7 +65,9 @@ createServer(async (client) => {
 		console.error(JSON.stringify({ event: "browser.launch_failed" }));
 	} finally {
 		client.destroy();
-		await browser?.kill().catch(() => {});
-		active--;
+		if (!(await gate.release(browser ? browser.kill() : Promise.resolve()))) {
+			console.error(JSON.stringify({ event: "browser.cleanup_failed" }));
+			process.exit(1);
+		}
 	}
 }).listen(path);
