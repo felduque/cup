@@ -1,0 +1,16 @@
+**
+!package.json
+!tsconfig.json
+!apps/api/*.ts
+!apps/worker/*.ts
+!apps/web/out/**
+!packages/*/*.ts
+!packages/database/*.sql
+!packages/*/package.json
+!tests/store.ts
+!infra/scripts/browser.mjs
+!infra/scripts/admission.mjs
+!infra/scripts/container-demo.mjs
+**/node_modules
+**/.local
+**/.env*
