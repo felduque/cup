@@ -24,3 +24,22 @@ headroom. `pids.current` counts tasks including threads; `cgroup.procs`
 counts processes. Missing counters, hidden ancestors, v1-only systems and
 unavailable mounts are limitations, not zero usage. Capacity must remain
 bounded by the weakest of worker, browser, database and administrator limits.
+
+## Private terminal display
+
+For one isolated cold worker, collect a short private snapshot in an
+administrator-only directory (`umask 077`). Concatenate the fleet CLI JSON,
+the original sampler's JSON lines, plain JSON worker logs for that interval
+and the unaligned `operator.sql` rows. Pipe the result into
+`node infra/runtime/operator-view.mjs en` or use `es` for Spanish. Use
+`--help` for syntax. The display reads stdin only. Do not upload these
+records, forward them to customers or publish them as web assets. Access
+depends on the operator's OS, log and database permissions, not a tenant role.
+
+Values are the latest supplied snapshots, not a live readiness assertion.
+The mean covers all supplied execution profiles. CPU and RAM describe the
+browser container. Recycled processes are zero by design in cold mode.
+The last deferral can predate the latest capacity sample. Workspace rows
+cover 15 minutes except throughput (last minute); `—` means unavailable.
+Use raw SQL for full cost precision. Roll back by using the original fleet
+command directly. No customer endpoint or global web administrator role was added.
