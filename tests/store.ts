@@ -15,6 +15,14 @@ export async function storefront() {
 			return;
 		}
 		res.setHeader("Content-Type", "text/html; charset=utf-8");
+		const fixture = path?.match(/^\/runtime\/(2|10|30)$/);
+		if (fixture && process.env.NODE_ENV === "test") {
+			const ms = Number(fixture[1]) * 1000 - 750;
+			res.end(
+				`<!doctype html><body><script>setTimeout(() => document.body.textContent = "Ready", ${ms})</script></body>`,
+			);
+			return;
+		}
 		if (state.mode === "slow") await new Promise((r) => setTimeout(r, 8000));
 		if (state.mode === "500") {
 			res.writeHead(500).end("Unavailable");
