@@ -106,6 +106,11 @@ case "${1:-}" in
     compose run --rm --pull never --no-deps migrate
     compose up --pull never --no-build -d --wait --wait-timeout 180 --scale "worker=$workers" api scheduler worker notification retention ;;
   smoke) compose exec -T worker node --import tsx --input-type=module < infra/scripts/docker-smoke.mjs ;;
+  isolation)
+    for role in api notification scheduler retention; do
+      compose exec -T "$role" sh -c 'test ! -e /ipc/browser.sock && test ! -e /var/run/docker.sock'
+    done
+    compose exec -T worker node --input-type=module < infra/runtime/session.mjs ;;
   stop) compose stop ;;
   status) compose ps ;;
   crash)
@@ -125,5 +130,5 @@ case "${1:-}" in
     esac ;;
   ids) compose ps -q ;;
   sql) compose exec -T db psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d crp ;;
-  *) echo 'Expected init, check, build, start, status, smoke, chat, sql, ids, matrix, backup, restore, interrupt, crash or stop' >&2; exit 2 ;;
+  *) echo 'Expected init, check, build, start, status, smoke, isolation, chat, sql, ids, matrix, backup, restore, interrupt, crash or stop' >&2; exit 2 ;;
 esac

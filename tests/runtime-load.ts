@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { client, journeyInput, storeInput } from "./support.ts";
@@ -165,9 +166,14 @@ if (phase === "crash") {
 			await delay(250);
 		await delay(2000);
 		assert.equal((await get()).status, "RUNNING");
-		execFileSync("sh", ["infra/runtime/local.sh", "crash", service], {
-			timeout: 60000,
-		});
+		// Let the HTTP client process idle-socket closes during Compose readiness.
+		await promisify(execFile)(
+			"sh",
+			["infra/runtime/local.sh", "crash", service],
+			{
+				timeout: 60000,
+			},
+		);
 		let result = await get();
 		while (!result.finished_at && Date.now() < deadline) {
 			await delay(1000);

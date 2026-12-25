@@ -25,6 +25,7 @@ run build
 run start
 run status
 run smoke
+run isolation
 run chat
 node --import tsx tests/runtime-flow.ts
 node --import tsx tests/runtime-dashboard.ts
@@ -44,4 +45,6 @@ The wrapper selects a local Unix socket, generates a fresh project and keys, and
 
 Browser: network mode `none`, UID 1000, no effective capabilities in PID 1, no-new-privileges, seccomp filtering, only `/ipc` mounted. Its environment names contained runtime paths and host metadata, no DB, mail, authentication or storage credentials. Sandbox profile digest matched the repository pin. The launcher requests sandboxed cold launches. A real seven-step checkout passed through the Unix socket. Only browser and execution mount `/ipc`; directory 0700, socket 0755. Execution `/data` was 0700. No Docker socket mounted in the inspected topology. Worker uses the internal data network; notification uses internal data and mail networks. API and Mailpit still have an outbound network. Volume access, not peer attestation, controls IPC.
 
-Neither this positive IPC test nor a clean environment proves resistance to all unauthorized clients. Repeat negative IPC, cross-session cookie/storage cleanup and cross-workspace evidence checks in staging. Validate user namespaces, seccomp, cgroups, host firewall and Caddy routing on Ubuntu separately; Desktop is not that host. No VPS changes.
+The second account received 403 for both the original overview and its artifact. Using the same artifact ID in the second account's workspace returned 404. Neither the positive IPC test nor a clean environment proves resistance to all unauthorized clients. Repeat negative IPC, cross-session cookie/storage cleanup and cross-workspace evidence checks in staging. Validate user namespaces, seccomp, cgroups, host firewall and Caddy routing on Ubuntu separately; Desktop is not that host. No VPS changes.
+
+`run isolation` confirmed that API, notification, scheduler and retention had neither the IPC socket nor the Docker socket. Two successive cold IPC sessions each began with empty cookies, localStorage and sessionStorage, then wrote and read their own values on an intercepted synthetic origin. This tests mount separation and session state, not peer authentication.

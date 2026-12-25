@@ -21,3 +21,25 @@ In D, cgroup `pids.peak` and `pids.max` were both 192, with 11 limit events, mem
 After the [isolated setup](container-validation.md), set `RUNTIME_MATRIX=A` (or B/C); export it and run `sh infra/runtime/local.sh matrix`. Run `node infra/runtime/sample.mjs burst 35 3 > A1-samples.jsonl` alongside `node --import tsx tests/runtime-load.ts burst 1 > A1.jsonl` and then `node infra/runtime/report.mjs A1`. Replace `A1` with `B2` or `C2` and use two lanes. Keep files in the scratch archive. Stop on unexpected status, pressure, excessive queue time or insufficient free disk. One disk gate paused the original run before B; it was resumed after free space recovered. Do not repeat D or E without a safe platform budget.
 
 Return to A with `RUNTIME_MATRIX=A sh infra/runtime/local.sh matrix`. Run `node --import tsx tests/runtime-load.ts fixtures 1 > fixtures.jsonl` and `node infra/runtime/report.mjs fixtures` for the timing fixtures. Scheduler-only [measurements](scheduler-runtime.md) use separate embedded clusters.
+
+## Single-slot fixture detail
+
+Three trials each, milliseconds, one initial dynamic warm-up excluded. [Original records](runtime-recovery.json). P95 is the maximum; no P99. The first timeout probe used an absent target and correctly produced `ELEMENT_NOT_FOUND`; the final probe waits for an impossible condition on an existing heading.
+
+| Fixture | Mean | Median | P95 | SD | Mean queue | Runs/min |
+|---|---:|---:|---:|---:|---:|---:|
+| Dynamic |691|688|737|36|842|36.25|
+| Capture |753|720|823|50|885|34.44|
+| Forced failure |1,840|1,899|1,929|105|904|20.69|
+| Timeout |1,952|2,002|2,168|199|924|19.90|
+| Short |1,742|1,716|1,847|77|865|21.57|
+| Medium |9,842|9,877|9,900|66|829|5.53|
+| Long |30,069|30,082|30,099|31|803|1.94|
+
+All outcomes matched expectations. Over the mixed database at shutdown, 491 executions had mean acquisition 8.931 ms, P95 14 ms. Acquisition is distinct from queue delay. Persistence was not timed independently.
+
+## In-flight interruption
+
+Only on the disposable A stack, run `node --import tsx tests/runtime-load.ts crash 1`. It kills and explicitly restarts the selected service during a 30-second journey. The initial synchronous harness lost an idle HTTP socket after the second interruption; `crash2` used asynchronous subprocess handling and new journeys, not a replay of old work.
+
+Worker loss produced `INFRA_ERROR` after 47,593 ms, a naturally expired lease and no persisted attempt. Browser sidecar loss produced `INFRA_ERROR` after 2,528 ms with one attempt. Both subsequent dynamic checkouts passed. Across both trials the seven runs had seven usage rows, no pending reservations. This verifies accounting cardinality, not exact browser seconds during a crash. Stopping the sidecar is not a renderer-only kill. No automated service restart claim.
