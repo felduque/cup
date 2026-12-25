@@ -10,6 +10,9 @@ services:
     cpus: 0.35
     mem_limit: 384m
   browser:
+    environment:
+      CRP_PROFILE: ${CUP_TIMINGS:-0}
+      CRP_GOVERNOR: ${CUP_GOVERNOR:-off}
     command: ["node", "packages/automation-engine/browser.mjs", "${CONCURRENCY:?}"]
     image: ${COMPOSE_PROJECT_NAME:?}-browser:local
     pull_policy: never
@@ -17,15 +20,23 @@ services:
     mem_limit: 768m
   api:
     <<: *image
+    environment:
+      CRP_PROFILE: ${CUP_TIMINGS:-0}
     cpus: 0.20
     mem_limit: 192m
   worker:
     <<: *image
+    environment:
+      CRP_PROFILE: ${CUP_TIMINGS:-0}
+      CRP_GOVERNOR: ${CUP_GOVERNOR:-off}
+      CRP_RESOURCE_OPTIONS: ${CUP_RESOURCE_OPTIONS:-}
     cpus: 0.30
     mem_limit: 224m
     networks: !override [data]
   scheduler:
     <<: *image
+    environment:
+      CRP_PROFILE: ${CUP_TIMINGS:-0}
     cpus: 0.10
     mem_limit: 128m
   notification:

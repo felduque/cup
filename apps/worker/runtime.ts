@@ -83,6 +83,13 @@ async function bridge(max: number) {
 
 export async function start(role: WorkerRole) {
 	const config = configuration(role);
+	const mode = process.env.CRP_GOVERNOR;
+	const guard = role === "execution" && mode && mode !== "off"
+		? (await import("../../infra/scripts/governor.mjs")).governor(
+			mode, config.slots, config.concurrency,
+			JSON.parse(process.env.CRP_RESOURCE_OPTIONS || "{}"),
+		)
+		: undefined;
 	const worker: Worker = identity(role, config.slots);
 	let state: State = "ready";
 	let stopping = false;
@@ -131,6 +138,22 @@ export async function start(role: WorkerRole) {
 		const enabled = process.env.CRP_PROFILE === "1";
 		let released = performance.now();
 		while (!stopping) {
+			const reservation = guard?.acquire(state);
+			if (reservation?.reason) {
+				log("capacity.deferred", { slot: index, reason: reservation.reason });
+				await nap(config.pollMs);
+				continue;
+			}
+			let idle: boolean;
+			try {
+				idle = await attempt();
+			} finally {
+				if (reservation?.token) guard?.release(reservation.token);
+			}
+			if (idle) await nap(config.pollMs);
+		}
+
+		async function attempt() {
 			let lease: Awaited<ReturnType<typeof claim>>;
 			const times: Record<string, number> | undefined = enabled ? {} : undefined;
 			const poll = performance.now();
@@ -138,25 +161,42 @@ export async function start(role: WorkerRole) {
 				lease = await profile(times, () => claim(worker.id, index));
 			} catch {
 				failure("claim");
+				guard?.feedback(performance.now() - poll, undefined, true);
 				await mark(false);
-				await nap(config.pollMs);
-				continue;
+				return true;
 			}
 			const acquired = performance.now();
 			await mark(true);
 			if (!lease) {
-				await nap(config.pollMs);
-				continue;
+				guard?.feedback(acquired - poll, 0, false);
+				return true;
 			}
 			occupied++;
 			log("execute", { slot: index, execution: lease.id });
 			const execution = performance.now();
 			const job = lease;
 			try {
-				await profile(times, () => perform(job));
-				if (times) times.execution = performance.now() - execution;
+				try {
+					await profile(times, () => perform(job));
+				} finally {
+					if (times) times.execution = performance.now() - execution;
+				}
+				if (guard) {
+					try {
+						const { rows } = await db.query(
+							`select status='INFRA_ERROR' failed,
+							exists(select 1 from executions where status='QUEUED') pending
+							from executions where id=$1`, [job.id],
+						);
+						guard.feedback(acquired - poll, Number(rows[0]?.pending ?? false), rows[0]?.failed ?? true);
+					} catch {
+						guard.feedback(acquired - poll, undefined, true);
+						failure("capacity.feedback");
+					}
+				}
 				await mark(true);
 			} catch {
+				guard?.feedback(acquired - poll, undefined, true);
 				failure("perform");
 				await mark(false);
 			} finally {
@@ -172,6 +212,7 @@ export async function start(role: WorkerRole) {
 				}
 				released = end;
 			}
+			return false;
 		}
 	}
 
@@ -186,6 +227,13 @@ export async function start(role: WorkerRole) {
 	progress(role, false);
 
 	const liveness = setInterval(() => {
+		if (guard && !stopping) {
+			const { capacity, reserved, available, limiting, lastSample, lastDecision } = guard.snapshot();
+			log("capacity.sample", {
+				configured: config.slots, occupied, reserved, available,
+				restricted: config.slots - capacity, limiting, lastSample, lastDecision,
+			});
+		}
 		if (!stopping)
 			beat(worker, state, occupied).catch(() => failure("heartbeat"));
 	}, 10000);
