@@ -7,6 +7,7 @@ export { dispatch };
 import { browser, storage, usage } from "./adapters.ts";
 import type { Job, Result } from "../../packages/contracts/index.ts";
 import { deliver, record } from "./alerts.ts";
+import { span } from "../../packages/automation-engine/profile.ts";
 
 const globalLimit = z.coerce
 	.number()
@@ -78,6 +79,7 @@ export async function claim(
 			[owner, slot],
 		);
 		if (busy.rowCount) return;
+		const capacity = span("capacity");
 		const fleet = (
 			await c.query(
 				`select f.slot from fleet_slots f where f.slot<=$1
@@ -120,6 +122,7 @@ export async function claim(
 			)
 		).rows[0];
 		if (run) {
+			capacity();
 			await c.query(
 				"update workspaces set last_claim=clock_timestamp() where id=$1",
 				[tenant.id],
@@ -195,14 +198,18 @@ async function persist(
 			);
 		}
 	}
+	const serialized = span("serialization");
+	const steps = JSON.stringify(result.steps);
+	const diagnostics = JSON.stringify(result.diagnostics);
+	serialized();
 	await c.query("insert into attempts values($1,$2,$3,$4,$5,$6,$7)", [
 		r.id,
 		n,
 		result.status,
 		ms,
 		result.error,
-		JSON.stringify(result.steps),
-		JSON.stringify(result.diagnostics),
+		steps,
+		diagnostics,
 	]);
 	await usage.record(c, {
 		runId: r.id,
@@ -263,6 +270,7 @@ export async function perform(r: Claim, onPersistence?: (ms: number) => void) {
 			let ms = 0;
 			try {
 				if (control.signal.aborted) throw Error("Lease ended");
+				const prepared = span("preparation");
 				job = await tx(async (c) => {
 					const live = await c.query(
 						`select cancel from executions where id=$1 and status='RUNNING'
@@ -284,10 +292,12 @@ export async function perform(r: Claim, onPersistence?: (ms: number) => void) {
 					}
 					return loadJob(c, r.id);
 				});
+				prepared();
 				if (!job) return;
 				deadline ||= Date.now() + job.definition.timeoutMs;
 				job.definition.timeoutMs = Math.max(1000, deadline - Date.now());
 				const start = Date.now();
+				const finished = span("browser");
 				const response = await browser.execute(
 					{
 						version: 1,
@@ -297,7 +307,7 @@ export async function perform(r: Claim, onPersistence?: (ms: number) => void) {
 						payload: job,
 					},
 					control.signal,
-				);
+				).finally(finished);
 				if (
 					response.version !== 1 ||
 					response.runId !== r.id ||
@@ -328,9 +338,10 @@ export async function perform(r: Claim, onPersistence?: (ms: number) => void) {
 			const objects: string[] = [];
 			try {
 				const started = performance.now();
+				const persisted = span("persistence");
 				const done = await tx((c) =>
 					persist(c, r, n, result, ms, final, objects),
-				);
+				).finally(persisted);
 				onPersistence?.(performance.now() - started);
 				if (done) return;
 			} catch (err) {
@@ -343,9 +354,11 @@ export async function perform(r: Claim, onPersistence?: (ms: number) => void) {
 				}
 				throw err;
 			}
+			const waited = span("retryBackoff");
 			await delay(backoff, undefined, { signal: control.signal }).catch(
 				() => {},
 			);
+			waited();
 		}
 	} finally {
 		clearInterval(pulse);

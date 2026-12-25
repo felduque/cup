@@ -14,6 +14,7 @@ import { claim, clean, perform, reconcile } from "./loop.ts";
 import { dispatch } from "./scheduler.ts";
 import { deliver } from "./alerts.ts";
 import { progress } from "./health.ts";
+import { profile } from "../../packages/automation-engine/profile.ts";
 
 // The API is not a worker command: it owns its own lifetime in apps/api/main.ts.
 export type WorkerRole = Exclude<Role, "api">;
@@ -127,16 +128,21 @@ export async function start(role: WorkerRole) {
 			"loop",
 		);
 	async function slot(index: number) {
+		const enabled = process.env.CRP_PROFILE === "1";
+		let released = performance.now();
 		while (!stopping) {
 			let lease: Awaited<ReturnType<typeof claim>>;
+			const times: Record<string, number> | undefined = enabled ? {} : undefined;
+			const poll = performance.now();
 			try {
-				lease = await claim(worker.id, index);
+				lease = await profile(times, () => claim(worker.id, index));
 			} catch {
 				failure("claim");
 				await mark(false);
 				await nap(config.pollMs);
 				continue;
 			}
+			const acquired = performance.now();
 			await mark(true);
 			if (!lease) {
 				await nap(config.pollMs);
@@ -144,14 +150,27 @@ export async function start(role: WorkerRole) {
 			}
 			occupied++;
 			log("execute", { slot: index, execution: lease.id });
+			const execution = performance.now();
+			const job = lease;
 			try {
-				await perform(lease);
+				await profile(times, () => perform(job));
+				if (times) times.execution = performance.now() - execution;
 				await mark(true);
 			} catch {
 				failure("perform");
 				await mark(false);
 			} finally {
 				occupied--;
+				const end = performance.now();
+				if (times) {
+					times.acquisition = acquired - poll;
+					times.idle = poll - released;
+					times.nextAcquisition = acquired - released;
+					times.occupancy = end - acquired;
+					times.nonBrowser = times.occupancy - (times.browser ?? 0);
+					log("execution.profile", { slot: index, execution: job.id, ms: times });
+				}
+				released = end;
 			}
 		}
 	}

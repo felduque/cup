@@ -42,9 +42,12 @@ createServer(async (client) => {
 		return;
 	}
 	let browser;
+	let launchMs;
 	try {
 		if (abort.signal.aborted) return;
+		const start = performance.now();
 		browser = await launch();
+		launchMs = performance.now() - start;
 		if (abort.signal.aborted) return;
 		const upstream = connect(
 			Number(new URL(browser.wsEndpoint()).port),
@@ -65,9 +68,14 @@ createServer(async (client) => {
 		console.error(JSON.stringify({ event: "browser.launch_failed" }));
 	} finally {
 		client.destroy();
+		const closing = performance.now();
 		if (!(await gate.release(browser ? browser.kill() : Promise.resolve()))) {
 			console.error(JSON.stringify({ event: "browser.cleanup_failed" }));
 			process.exit(1);
 		}
+		if (browser && process.env.CRP_PROFILE === "1")
+			console.log(JSON.stringify({
+				event: "browser.profile", launchMs, releaseMs: performance.now() - closing,
+			}));
 	}
 }).listen(path);
