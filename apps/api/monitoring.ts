@@ -120,55 +120,50 @@ export async function readModels(c: Tx, w: string, scope: Scope) {
 		await c.query("select * from workspace_budget where workspace_id=$1", [w])
 	).rows[0];
 
-	const aggregate = async (join: string, dimension: string, order: string) =>
-		(
-			await c.query(
-				`select ${dimension},count(*)::int runs,coalesce(sum(u.browser_ms),0)::float consumed_ms,
-				coalesce(sum(e.reserved_ms),0)::float reserved_ms,coalesce(avg(u.queue_ms),0)::float queue_ms,
-				coalesce(avg(e.duration_ms),0)::float duration_ms,coalesce(sum(${steps}),0)::int steps,
-				coalesce(sum(e.attempts),0)::int attempts,coalesce(sum(u.bytes),0)::float bytes,
-				coalesce(avg(e.acquisition_ms),0)::float acquisition_ms,coalesce(max(e.browser),'Chromium') browser
-				from executions e ${join} left join usage u on u.run_id=e.id where ${onRuns}
-				group by 1,2 order by ${order} limit 10`,
-				p,
-			)
-		).rows;
-	const stores = await aggregate(
-		"join stores s on s.id=e.store_id",
-		"e.store_id id,s.name name",
-		"runs desc,e.store_id",
-	);
-	const journeys = await aggregate(
-		"join journeys j on j.id=e.journey_id",
-		"e.journey_id id,j.name name",
-		"runs desc,e.journey_id",
-	);
-	const workspace = (
-		await c.query(
-			`select count(*)::int runs,coalesce(sum(u.browser_ms),0)::float consumed_ms,
+	// One scoped scan. The empty grouping set includes runs without usage;
+	// actual consumption counts only usage rows. Resolve names after ranking.
+	const totals = await rows(`with grouped as (
+		select e.store_id,e.journey_id,count(*)::int runs,
+			coalesce(sum(u.browser_ms),0)::float consumed_ms,
 			coalesce(sum(e.reserved_ms),0)::float reserved_ms,coalesce(avg(u.queue_ms),0)::float queue_ms,
-			coalesce(avg(e.duration_ms),0)::float duration_ms,coalesce(sum(${steps}),0)::int steps,
+			coalesce(avg(e.duration_ms),0)::float duration_ms,coalesce(sum(d.total),0)::int steps,
 			coalesce(sum(e.attempts),0)::int attempts,coalesce(sum(u.bytes),0)::float bytes,
-			coalesce(avg(e.acquisition_ms),0)::float acquisition_ms,coalesce(max(e.browser),'Chromium') browser
-			from executions e left join usage u on u.run_id=e.id where ${onRuns}`,
-			p,
-		)
-	).rows[0];
+			coalesce(avg(e.acquisition_ms),0)::float acquisition_ms,coalesce(max(e.browser),'Chromium') browser,
+			count(u.run_id)::int used_runs,coalesce(sum(u.queue_ms),0)::float queued_ms,
+			coalesce(sum(u.retries),0)::int retries,coalesce(sum(u.captures),0)::int captures
+		from executions e left join usage u on u.run_id=e.id
+		left join dashboard_steps d on d.run_id=e.id where ${onRuns}
+		group by grouping sets ((e.store_id),(e.journey_id),())
+	), ranked as (
+		select *,row_number() over (partition by store_id is null,journey_id is null
+			order by runs desc,store_id,journey_id) position from grouped
+	)
+	select r.*,coalesce(s.name,j.name) name from ranked r
+	left join stores s on s.id=r.store_id and s.workspace_id=$1
+	left join journeys j on j.id=r.journey_id and j.workspace_id=$1
+	where position<=10 order by position`);
+	const stores = [];
+	const journeys = [];
+	let workspace: Record<string, unknown> | undefined;
+	let actual: Record<string, unknown> | undefined;
+	for (const row of totals) {
+		const { store_id, journey_id, name, position: _position,
+			used_runs, queued_ms, retries, captures, ...metrics } = row;
+		if (store_id) stores.push({ id: store_id, name, ...metrics });
+		else if (journey_id) journeys.push({ id: journey_id, name, ...metrics });
+		else {
+			workspace = metrics;
+			actual = { runs: used_runs, browser_ms: metrics.consumed_ms,
+				queue_ms: queued_ms, retries, bytes: metrics.bytes, captures };
+		}
+	}
+	if (!workspace || !actual) throw Error("Missing workspace aggregate");
 	const runs = await rows(`select e.id,e.store_id,e.journey_id,e.kind,e.status,e.browser,e.queued_at,
 		e.duration_ms,e.attempts,e.acquisition_ms,e.reserved_ms,coalesce(u.browser_ms,0)::int consumed_ms,
 		coalesce(u.queue_ms,0)::int queue_ms,coalesce(u.bytes,0)::int bytes,${steps} steps
 		from executions e left join usage u on u.run_id=e.id where ${onRuns}
 		order by e.queued_at desc,e.id limit 20`);
 
-	const actual = (
-		await c.query(
-			`select count(*)::int runs,coalesce(sum(u.browser_ms),0)::float browser_ms,
-			coalesce(sum(u.queue_ms),0)::float queue_ms,coalesce(sum(u.retries),0)::int retries,
-			coalesce(sum(u.bytes),0)::float bytes,coalesce(sum(u.captures),0)::int captures
-			from executions e join usage u on u.run_id=e.id where ${onRuns}`,
-			p,
-		)
-	).rows[0];
 	const expected = await forecast(c, w);
 	const rate = unitRates();
 	const estimatedCost =

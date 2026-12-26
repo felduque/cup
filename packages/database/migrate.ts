@@ -10,7 +10,7 @@ export async function migrate() {
 		await c.query(
 			"create table if not exists migrations(version int primary key,applied_at timestamptz default now())",
 		);
-		for (const version of [1, 2]) {
+		for (const version of [1, 2, 3]) {
 			if (
 				(await c.query("select 1 from migrations where version=$1", [version]))
 					.rowCount

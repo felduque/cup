@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { client, harness, journeyInput, storeInput } from "./support.ts";
 
@@ -208,6 +209,36 @@ test("operational and consumption read models stay scoped and measurable", async
 	await steps(passed, [2, 1]);
 	await steps(failed, [2]);
 	await steps(recovered, [2]);
+	const rebuild = await readFile(new URL("../packages/database/rebuild-steps.sql", import.meta.url), "utf8");
+	const connectionForRepair = await db.connect();
+	try {
+		const check = async () => {
+			const drift = await connectionForRepair.query("select * from dashboard_step_drift");
+			assert.deepEqual(drift.rows, []);
+		};
+		await connectionForRepair.query("begin");
+		await check();
+		for (let i = 0; i < 2; i++) {
+			await connectionForRepair.query(`insert into attempts(run_id,number,status,duration_ms,steps,diagnostics)
+				values($1,99,'FAILED',10,'[{},{}]','{}') on conflict do nothing`, [passed]);
+		}
+		await check();
+		await connectionForRepair.query("update attempts set steps='[{}]',run_id=$2 where run_id=$1 and number=99", [passed, failed]);
+		await check();
+		await connectionForRepair.query("delete from attempts where number=99");
+		await check();
+		await connectionForRepair.query("update dashboard_steps set total=0 where run_id=$1", [passed]);
+		assert.equal((await connectionForRepair.query("select * from dashboard_step_drift")).rowCount, 1);
+		await connectionForRepair.query(rebuild);
+		await connectionForRepair.query(rebuild);
+		await check();
+		await connectionForRepair.query("delete from executions where id=$1", [passed]);
+		assert.equal((await connectionForRepair.query("select * from dashboard_steps where run_id=$1", [passed])).rowCount, 0);
+		await check();
+	} finally {
+		await connectionForRepair.query("rollback");
+		connectionForRepair.release();
+	}
 	await occurrence({ journey: scheduled, intended: ago(3), execution: passed });
 	await occurrence({ journey: scheduled, intended: ago(2), execution: failed });
 	await occurrence({ journey: scheduled, intended: ago(1), execution: recovered });
@@ -220,7 +251,9 @@ test("operational and consumption read models stay scoped and measurable", async
 	});
 	await occurrence({ journey: scheduled, intended: ago(1.2), reason: "MAINTENANCE" });
 
+	const requestStart = Date.now();
 	const o = await api.get(`${base}/overview?days=1`);
+	const requestEnd = Date.now();
 	const m = o.monitoring;
 	assert.equal(m.lag.samples, 3);
 	assert.equal(m.lag.p50, 2000);
@@ -324,11 +357,21 @@ test("operational and consumption read models stay scoped and measurable", async
 	assert.equal(c.forecast.runs, 290);
 	assert.equal(c.forecast.estimated_ms, 2_900_000);
 	assert.equal(c.warning, false);
-	assert.deepEqual([c.runs.limit, c.runs.used, c.runs.available], [500, 6, 494]);
-	assert.deepEqual(
-		[c.ms.limit, c.ms.used, c.ms.reserved, c.ms.available],
-		[3_600_000, 1500, 8000, 3_590_500],
-	);
+	// Quotas use UTC days, unlike the rolling 24-hour usage below. Allow
+	// either day only if the HTTP request itself crossed midnight.
+	const dailyBudget = (at: number) => {
+		const midnight = Math.floor(at / (24 * hour)) * 24 * hour;
+		const inPeriod = (age: number) => Date.parse(ago(age)) >= midnight;
+		const used = [3, 2, 1, 1.5, 0.5, 1 / 6].filter(inPeriod).length;
+		const ms = [3, 2, 1].filter(inPeriod).length * 500;
+		return {
+			runs: { limit: 500, used, available: 500 - used },
+			ms: { limit: 3_600_000, used: ms, reserved: 8000, available: 3_592_000 - ms },
+		};
+	};
+	const expected = dailyBudget(requestStart);
+	assert.deepEqual({ runs: c.runs, ms: c.ms },
+		c.runs.used === expected.runs.used ? expected : dailyBudget(requestEnd));
 	assert.deepEqual(
 		[
 			c.actual.runs,
@@ -369,6 +412,28 @@ test("operational and consumption read models stay scoped and measurable", async
 	const longWindow = await api.get(`${base}/overview?days=7`);
 	assert.equal(longWindow.monitoring.leases.expired, 1);
 	assert.equal(longWindow.consumption.actual.queue_ms, 3000000000);
+	// Exercise the same read boundary as the HTTP handler, including usage
+	// gaps and retries, without coupling assertions to the SQL spelling.
+	const { overview } = await import("../apps/api/overview.ts");
+	const connection = await db.connect();
+	try {
+		let calls = 0;
+		const observed = new Proxy(connection, {
+			get(target, key) {
+				if (key !== "query") return Reflect.get(target, key);
+				return (...args: unknown[]) => {
+					calls++;
+					return Reflect.apply(target.query, target, args);
+				};
+			},
+		});
+		const result = await overview(observed, w, { days: 7 }, "OWNER");
+		assert.deepEqual(JSON.parse(JSON.stringify(result.monitoring.dimensions)), longWindow.monitoring.dimensions);
+		assert.deepEqual(result.consumption.actual, longWindow.consumption.actual);
+		assert.ok(calls <= 19, `expected at most 19 queries, got ${calls}`);
+	} finally {
+		connection.release();
+	}
 
 	// Another tenant's traffic stays invisible and no internal worker identity leaks.
 	const other = client(h.origin);
@@ -409,4 +474,19 @@ test("operational and consumption read models stay scoped and measurable", async
 		headers: { origin: h.origin },
 	});
 	assert.equal(anonymous.status, 401);
+
+	// Two first attempts can reach the same summary key before it exists.
+	const append = (n: number) => db.query(
+		`insert into attempts(run_id,number,status,duration_ms,steps,diagnostics)
+		 values($1,$2,'PASSED',10,'[{},{}]','{}')`, [newest, n],
+	);
+	await Promise.all([append(1), append(2)]);
+	await Promise.all([append(3), append(4)]);
+	await Promise.all([
+		db.query("delete from attempts where run_id=$1 and number=1", [newest]),
+		append(5),
+	]);
+	const totals = await db.query("select total from dashboard_steps where run_id=$1", [newest]);
+	assert.equal(Number(totals.rows[0].total), 8);
+	assert.deepEqual((await db.query("select * from dashboard_step_drift")).rows, []);
 });
