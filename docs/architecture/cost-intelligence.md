@@ -4,6 +4,39 @@ Use `infra/scripts/cost-intelligence.mjs` to answer cost questions across store 
 
 ## Quick path
 
+### Closure check: one worker, one slot, one server
+
+`node infra/scripts/cost-intelligence.mjs --stores 1 --journeys 5 --interval 15m`
+uses no retries, 0.344 s **assumed** overhead, 2× peak and 1.3× headroom.
+The arithmetic ceiling is `60 / (seconds + 0.344)`; divide by 2.6 for
+planning. Each store requires 480 runs/day. Round stores down. These are
+time-only estimates before CPU, memory, task and commercial limits.
+
+| Seconds | Ceiling/min | /hour | /day | Planning/min | Stores |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 44.643 | 2678.6 | 64285.7 | 17.170 | 51 |
+| 5 | 11.228 | 673.7 | 16167.7 | 4.318 | 12 |
+| 10 | 5.800 | 348.0 | 8352.7 | 2.231 | 6 |
+| 30 | 1.977 | 118.6 | 2847.4 | 0.761 | 2 |
+
+Check against [the nine native jobs](../testing/11b-occupancy.json):
+mean occupied + next acquisition = 833.354 ms. Its reciprocal is about
+72.0/min, **not** sustainable throughput. The prior container burst was
+25.40/min; the paced 30-minute observation was 10/min. Neither measures
+these four profiles individually. No sustained saturation estimate is
+available. Retain 10/min only as a starting load to revalidate, not an SLA.
+
+Per modeled store: 600,000 evidence bytes/attempt, 0.92736 GB retained,
+0.185472 GB evidence egress/month, 28.8 GB browser traffic/month and
+127,353,600 estimated DB growth bytes over the configured history. The
+calculator does not separately price all browser traffic or database growth.
+Marginal evidence cost is `0.92736 × storage rate + 0.185472 × transfer rate`
+until capacity requires another host. Shared costs are servers plus database.
+Required inputs in USD: `--server-month-usd`, `--database-month-usd`,
+`--storage-gb-month-usd`, `--transfer-gb-usd`. Optional revenue inputs:
+`--price-per-store-month-usd`, `--price-per-thousand-executions-usd`.
+No observed tariff or break-even is asserted.
+
 1. Read the option and caveat summary:
 
    ```sh

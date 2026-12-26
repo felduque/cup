@@ -4,6 +4,29 @@
 
 ## Quick path
 
+**Closure decision: keep a single cold slot at 192 tasks.** The overlay
+charges 84 tasks per new slot, not the standalone helper's default 24.
+The historical idle sample was about 11 tasks (including the supervisor).
+With a 10% reserve, `floor(192 × 0.90) = 172`: 20 tasks stay outside the
+admission budget. `floor((172 − 11) / 84) = 1`. Two new slots would leave
+only four tasks for that 11-task base, a seven-task shortfall.
+
+| Cold starts | Base + charge | Minimum mathematical limit with reserve | Decision |
+|---:|---:|---:|---|
+| 1 | 95 | 106 | Keep 192; do not lower it |
+| 2 | 179 | 199 | Not qualified |
+| 4 | 347 | 386 | Not qualified |
+
+The minima are **not deployment settings**. The historical [A/B/C/D
+matrix](../testing/runtime-benchmarks.md) sampled peaks of 84/156/163/192
+tasks for the whole sidecar. The 84 task allowance deliberately includes
+base overhead again. These samples do not separate Linux supervisor,
+launch, teardown, overlap, individual context threads or recovery spikes.
+The controller re-evaluates current usage for *additional* claims, not
+an immutable fleet ceiling. Set the administrative slot limit to one.
+No new PID sweep ran; do not count the reserve as proven recovery capacity.
+Leave adaptive mode and browser reuse disabled pending real pressure tests.
+
 The isolated runtime overlay accepts `CUP_GOVERNOR=fixed` or `adaptive`
 with one dedicated worker (matrix A or B only), plus `CUP_TIMINGS=1`.
 The default `off` restores the original path. Recreate both browser and
