@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
+import { TLSSocket } from "node:tls";
 import { isIP, type LookupFunction } from "node:net";
 import type { Failure } from "../contracts/index.ts";
 import {
@@ -39,7 +40,23 @@ export interface EgressOptions {
   maxRedirects?: number;
   isAllowed: (target: URL) => void;
   onRedirect?: (target: URL) => void;
+  monitor?: {
+    onHop: (hop: HopMetrics) => void;
+    credential?: { origin: string; name: "authorization" | "x-api-key"; value: string };
+  };
 }
+
+export type HopMetrics = {
+  dnsMs?: number;
+  tcpMs?: number;
+  tlsMs?: number;
+  tlsDays?: number;
+  headersMs?: number;
+  downloadMs?: number;
+  reused?: boolean;
+  status?: number;
+  bytes: number;
+};
 
 export interface EgressResponse {
   status: number;
@@ -142,6 +159,7 @@ function requestOnce(
   timeoutMs: number,
   maxBytes: number,
   signal: AbortSignal,
+  hop?: HopMetrics,
 ): Promise<SingleRequest> {
   return new Promise<SingleRequest>((resolve, reject) => {
     let settled = false;
@@ -165,6 +183,7 @@ function requestOnce(
     const hostHeader = isIP(rawHost) === 6 ? `[${rawHost}]` : rawHost;
     const portSuffix = target.port === "" ? "" : `:${target.port}`;
     const options: http.RequestOptions = {
+      ...(hop ? { maxHeaderSize: 16384 } : {}),
       protocol: target.protocol,
       hostname: rawHost,
       port: target.port === "" ? undefined : target.port,
@@ -175,11 +194,19 @@ function requestOnce(
       agent: false,
     };
     const onResponse = (response: http.IncomingMessage): void => {
+      const received = performance.now();
+      if (hop) {
+        hop.headersMs = received - started;
+        hop.reused = requestHandle?.reusedSocket;
+        hop.status = response.statusCode;
+      }
       const chunks: Buffer[] = [];
       let size = 0;
       response.on("data", (chunk: Buffer) => {
         size += chunk.length;
+        if (hop) hop.bytes = size;
         if (size > maxBytes) {
+          if (hop) finish(() => reject(new EgressError("INFRASTRUCTURE_ERROR", "response limit exceeded")));
           response.destroy();
           requestHandle?.destroy(new EgressError("INFRASTRUCTURE_ERROR", `response exceeded ${maxBytes} bytes`));
           return;
@@ -187,6 +214,7 @@ function requestOnce(
         chunks.push(chunk);
       });
       response.on("end", () => {
+        if (hop) hop.downloadMs = performance.now() - received;
         finish(() => {
           resolve({
             status: response.statusCode ?? 0,
@@ -198,6 +226,7 @@ function requestOnce(
       response.on("error", (error) => finish(() => reject(classifyRequestError(error, target))));
     };
 
+    const started = performance.now();
     try {
       requestHandle =
         target.protocol === "https:"
@@ -208,6 +237,18 @@ function requestOnce(
       return;
     }
 
+    if (hop) requestHandle.once("socket", (socket) => {
+      const connecting = performance.now();
+      socket.once("connect", () => {
+        const connected = performance.now();
+        hop.tcpMs = connected - connecting;
+        if (socket instanceof TLSSocket) socket.once("secureConnect", () => {
+          hop.tlsMs = performance.now() - connected;
+          const expiry = Date.parse(socket.getPeerCertificate().valid_to);
+          if (Number.isFinite(expiry)) hop.tlsDays = Math.floor((expiry - Date.now()) / 86400000);
+        });
+      });
+    });
     requestHandle.on("error", (error) => finish(() => reject(classifyRequestError(error, target))));
     timer = setTimeout(() => {
       requestHandle?.destroy(new EgressError("TIMEOUT", `request timed out after ${timeoutMs}ms`));
@@ -252,8 +293,22 @@ export async function fetchPinned(startUrl: string, request: EgressRequest, opti
     const remaining = options.deadline - Date.now();
     if (remaining <= 0) throw new EgressError("TIMEOUT", "run deadline exceeded");
 
+    const beforeDns = performance.now();
     const address = await pinAddress(stripBrackets(current.hostname), options.allowPrivate && current.origin === "http://127.0.0.1:4319");
+    const metrics: HopMetrics = { bytes: 0 };
+    if (options.monitor) {
+      if (options.signal.aborted) throw new EgressError("CANCELLED", "request cancelled");
+      if (Date.now() >= options.deadline) throw new EgressError("TIMEOUT", "run deadline exceeded");
+      if (!isIP(stripBrackets(current.hostname))) metrics.dnsMs = performance.now() - beforeDns;
+      options.monitor.onHop(metrics);
+    }
     const headers = buildHeaders(request.headers, current.origin === cookieOrigin, method);
+    const credential = options.monitor?.credential;
+    if (credential) {
+      if (current.protocol !== "https:" || current.origin !== credential.origin || current.origin !== cookieOrigin)
+        throw new EgressError("SECURITY_POLICY_VIOLATION", "credential scope mismatch");
+      headers[credential.name] = credential.value;
+    }
     const response = await requestOnce(
       current,
       address,
@@ -261,6 +316,7 @@ export async function fetchPinned(startUrl: string, request: EgressRequest, opti
       Math.max(1, Math.min(remaining, options.deadline - Date.now())),
       options.maxBytes,
       options.signal,
+      options.monitor ? metrics : undefined,
     );
 
     const location = firstHeader(response.headers, "location");
@@ -275,7 +331,7 @@ export async function fetchPinned(startUrl: string, request: EgressRequest, opti
         throw new EgressError("SECURITY_POLICY_VIOLATION", "invalid redirect location");
       }
       options.onRedirect?.(next);
-      if (response.status === 303 || ((response.status === 301 || response.status === 302) && method === "POST")) {
+      if ((response.status === 303 && !(options.monitor && method === "HEAD")) || ((response.status === 301 || response.status === 302) && method === "POST")) {
         method = "GET";
         body = undefined;
       }
