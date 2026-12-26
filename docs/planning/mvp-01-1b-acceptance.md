@@ -1,6 +1,81 @@
-# CUP 1.1B — partial, not cleared for a pilot
+# CUP 1.1B — closure assessment
 
-## Executive report
+The current decision distinguishes continuing local development from
+running the stack in staging or production. The original report below
+is historical; its dashboard implementation and gates have been superseded.
+
+## Closure evidence from `ac26c00`
+
+| Decision | Verdict | Evidence and conditions |
+|---|---|---|
+| Continue 1.1C development | **APROBADO CON CONDICIONES** | Local development only. Apply 003 before serving reads, keep one isolated cold slot, and keep adaptive mode off. No critical regression was found in the exercised paths. No 1.1C work started. |
+| Controlled staging pilot | **NO APROBADO** | No current proof that images, migrations, health checks and the complete checkout operate together with safe limits. Clear these gates and test recovery under load first. |
+| Production | **NO APROBADO** | No staging qualification, sustained resource evidence or production authorization. |
+
+Local branch `perf/mvp-1.1b-resource-optimization`: `d6aad27` documents
+capacity and cost; `264c832` contains the SQL, regression and benchmark
+changes. This acceptance update closes the local report. No push, merge,
+remote access or deployment. After task scratch cleanup, 3,748,646,912
+bytes were free. The independent cold-image and fresh 1M budgets needed
+2,693,804,032 and 5,551,353,088 additional bytes respectively.
+
+| Area | Result | Remaining gate |
+|---|---|---|
+| Clean installation | Two independent macOS archives, pnpm 10.34.10 offline with a frozen lockfile, 182 packages, no downloads. All 31 direct declarations across four importers matched. | No clean Linux image build. |
+| Web build | Both clean exports compiled. All 30 files matched after normalizing build IDs, chunk references and entry-module IDs. No timestamp differences identified. | Raw bytes differ; normalized comparison is structural, not a complete behavioral proof. |
+| Packaging | Base, demo, runtime and staging Compose configurations rendered offline. Entrypoints and health commands resolve to source files. | Static checks do not establish image execution. Prepare the isolated seccomp profile and generated local settings before startup. The governor is packaged only in the experimental overlay. |
+| Host | Eight CPUs, 8 GiB RAM. Docker CLI 29.10.2 and Compose 5.8.1; `desktop-linux` selected. Desktop was not running; both the per-user and default Unix sockets were absent (`ENOENT`). | VM allocation, container inventory, cold build, Compose startup, migrations **in containers**, health checks and live image validation unavailable. No remote fallback or shared Docker cleanup. |
+| Full stack | No new idle, loaded, peak or post-idle measurement. Historical values: 728 / 747 / 830 / 745 MiB. | Import RSS savings do not count as a stack result. |
+| Concurrency | Keep one worker and one cold slot. [Task budget](../architecture/resource-governance.md): 172 usable less 11 base leaves 161, below the 168 needed for two. | No PID sweep, fixed/adaptive comparison or A–D repeat. Policy tests are not load tests. |
+| Sustained load | **0 of 60 minutes** on the requested 2 vCPU / 3 GB profile. No accelerated substitute. | Validate the short matrix first, then the [mixed hour](../testing/sustained-load.md) with post-idle accounting. |
+| Dashboard | [Paired experiment](../architecture/incremental-aggregations.md): 22 → 19 queries; P95 at 100k fell 105.42 → 65.04 ms distributed and 553.15 → 276.25 ms concentrated. | 500k/1M not reached in closure. Historical 500k is not a current result. Do not infer the million-row P95. |
+| Database | Migration 003 adds derived step counts. Upgrade from populated 002, replay, reconciliation, correction and deletion checked in disposable PostgreSQL. | Apply migration before API traffic. A deliberate version mismatch returned HTTP 500. Measure lock duration and write cost before rollout. |
+| Economics | [Four profiles](../architecture/cost-intelligence.md) distinguish ceilings, margins, measured burst and historical paced load. | No tariffs; no monetary or sustained density claim. |
+
+### Regression evidence
+
+The current isolated build, typecheck and lint passed. The prior 132
+tests passed (65 TypeScript, 56 MJS, 10 integration, one E2E), plus
+three standalone checks for scheduler writes, private operator SQL and
+slot occupancy. No failures or skips in those suites. Integration includes
+legacy dispatch, recovery, quota, notification and isolation paths.
+This is not a test of the Docker daemon or the full load matrix.
+
+The first E2E and standalone runs finished despite crossing the 2.3 GB
+disk gate. The cause of the host-wide drop was not established. A new
+archive with an automatic stop repeated the build and those four checks
+on ports 27319–27321 and 59389. All passed, with minimum sampled free
+space of 3,124,297,728 / 2,789,978,112 / 2,535,911,424 bytes respectively.
+These repeats are not extra cases. The original quota fixture also failed
+near midnight: a rolling three-hour-old run belonged to yesterday's UTC
+quota. The corrected test checks UTC-day quota independently from rolling
+usage; the production quota logic was not changed.
+
+The independent verifier confirmed the baseline source and tested eight
+response snapshots plus six upgrade scopes, foreign-tenant sentinels,
+top-ten ties, concurrent first and subsequent inserts, concurrent deletion,
+rollback, 100-row retention, drift detection and repeated repair. No
+blocker was found in this slice. A durable concurrent-write check was
+added and all four focused verification scripts passed on repeat. The
+separate native review of `264c832` was consented but could not collect
+the four unavailable reviewer roles; there is no native approval.
+
+### Priority and rollback
+
+1. Keep the current hard limits and use only cold Chromium. Never assume
+   an unavailable runtime is either a successful or failed execution.
+2. Provide a dedicated local daemon and disk for the independent budgets
+   below. Qualify the migration and primary checkout before staging. A
+   failed primary flow, tenant leak, incorrect charge, quota bypass or
+   unrecoverable resource fault blocks promotion.
+3. For a read regression restore both original API read modules together.
+   Rebuild only the derived counts, inside a maintenance transaction as
+   [documented](../architecture/incremental-aggregations.md). No rollback
+   requires deleting source history. Keep 1.1C and publishing out of scope.
+
+## Historical report through `ac26c00`
+
+### Initial executive report
 
 1. **Status.** Keep one isolated cold slot. Do not advance to 1.1C on
    these results. The strongest improvement is fewer SQL calls, not a
