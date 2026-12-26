@@ -1,0 +1,236 @@
+{
+  "platform": "darwin",
+  "results": [
+    {
+      "mode": "cold",
+      "observations": [
+        {
+          "contextMs": 352.00029200000006,
+          "retained": {
+            "processes": 3,
+            "threads": 68,
+            "rssKiB": 194880,
+            "cpuPct": 27.5
+          },
+          "closeMs": 16.876999999999953,
+          "launchMs": 334.647541,
+          "connectMs": 35.827499999999986
+        },
+        {
+          "contextMs": 136.8584589999998,
+          "retained": {
+            "processes": 4,
+            "threads": 69,
+            "rssKiB": 195296,
+            "cpuPct": 52.5
+          },
+          "closeMs": 15.75916600000005,
+          "launchMs": 132.64704199999994,
+          "connectMs": 2.7954999999999472
+        },
+        {
+          "contextMs": 130.41570899999988,
+          "retained": {
+            "processes": 4,
+            "threads": 68,
+            "rssKiB": 195200,
+            "cpuPct": 34.5
+          },
+          "closeMs": 14.42229099999986,
+          "launchMs": 127.48283300000003,
+          "connectMs": 2.651832999999897
+        },
+        {
+          "contextMs": 125.00933399999985,
+          "retained": {
+            "processes": 4,
+            "threads": 71,
+            "rssKiB": 195264,
+            "cpuPct": 51.599999999999994
+          },
+          "closeMs": 13.906833000000006,
+          "launchMs": 120.856,
+          "connectMs": 2.614541999999801
+        },
+        {
+          "contextMs": 138.2493750000001,
+          "retained": {
+            "processes": 4,
+            "threads": 67,
+            "rssKiB": 195216,
+            "cpuPct": 52.400000000000006
+          },
+          "closeMs": 15.142583999999715,
+          "launchMs": 124.891167,
+          "connectMs": 2.8544999999999163
+        },
+        {
+          "contextMs": 129.98499999999967,
+          "retained": {
+            "processes": 4,
+            "threads": 67,
+            "rssKiB": 195280,
+            "cpuPct": 49.4
+          },
+          "closeMs": 14.470832999999857,
+          "launchMs": 133.10041599999977,
+          "connectMs": 2.1041250000002947
+        }
+      ]
+    },
+    {
+      "mode": "persistent",
+      "observations": [
+        {
+          "contextMs": 122.59262500000023,
+          "retained": {
+            "processes": 4,
+            "threads": 69,
+            "rssKiB": 195232,
+            "cpuPct": 54.7
+          },
+          "closeMs": null,
+          "launchMs": 125.01433399999996,
+          "connectMs": 2.6976250000002437
+        },
+        {
+          "contextMs": 87.52112499999976,
+          "retained": {
+            "processes": 4,
+            "threads": 69,
+            "rssKiB": 196064,
+            "cpuPct": 46.7
+          },
+          "closeMs": null,
+          "launchMs": null,
+          "connectMs": null
+        },
+        {
+          "contextMs": 98.20420800000011,
+          "retained": {
+            "processes": 4,
+            "threads": 69,
+            "rssKiB": 196224,
+            "cpuPct": 39.1
+          },
+          "closeMs": null,
+          "launchMs": null,
+          "connectMs": null
+        },
+        {
+          "contextMs": 95.07375000000002,
+          "retained": {
+            "processes": 4,
+            "threads": 69,
+            "rssKiB": 196448,
+            "cpuPct": 37.6
+          },
+          "closeMs": null,
+          "launchMs": null,
+          "connectMs": null
+        },
+        {
+          "contextMs": 96.07474999999977,
+          "retained": {
+            "processes": 4,
+            "threads": 69,
+            "rssKiB": 196576,
+            "cpuPct": 37.6
+          },
+          "closeMs": null,
+          "launchMs": null,
+          "connectMs": null
+        },
+        {
+          "contextMs": 96.10116700000026,
+          "retained": {
+            "processes": 4,
+            "threads": 69,
+            "rssKiB": 196928,
+            "cpuPct": 33.9
+          },
+          "closeMs": null,
+          "launchMs": null,
+          "connectMs": null
+        }
+      ]
+    },
+    {
+      "mode": "workspace-pair",
+      "observations": [
+        {
+          "contextMs": 114.79075000000012,
+          "retained": {
+            "processes": 4,
+            "threads": 70,
+            "rssKiB": 195200,
+            "cpuPct": 54
+          },
+          "closeMs": null,
+          "launchMs": 123.78549999999996,
+          "connectMs": 1.9419159999997646
+        },
+        {
+          "contextMs": 120.37712499999998,
+          "retained": {
+            "processes": 7,
+            "threads": 138,
+            "rssKiB": 390416,
+            "cpuPct": 75.3
+          },
+          "closeMs": null,
+          "launchMs": 123.97599999999966,
+          "connectMs": 2.895375000000058
+        },
+        {
+          "contextMs": 87.18325000000004,
+          "retained": {
+            "processes": 7,
+            "threads": 138,
+            "rssKiB": 391232,
+            "cpuPct": 59.300000000000004
+          },
+          "closeMs": null,
+          "launchMs": null,
+          "connectMs": null
+        },
+        {
+          "contextMs": 97.61733400000003,
+          "retained": {
+            "processes": 7,
+            "threads": 138,
+            "rssKiB": 392080,
+            "cpuPct": 50.99999999999999
+          },
+          "closeMs": null,
+          "launchMs": null,
+          "connectMs": null
+        },
+        {
+          "contextMs": 94.39920799999982,
+          "retained": {
+            "processes": 7,
+            "threads": 138,
+            "rssKiB": 392336,
+            "cpuPct": 50.99999999999999
+          },
+          "closeMs": null,
+          "launchMs": null,
+          "connectMs": null
+        },
+        {
+          "contextMs": 99.64562500000011,
+          "retained": {
+            "processes": 6,
+            "threads": 138,
+            "rssKiB": 392512,
+            "cpuPct": 41.5
+          },
+          "closeMs": null,
+          "launchMs": null,
+          "connectMs": null
+        }
+      ]
+    }
+  ]
+}

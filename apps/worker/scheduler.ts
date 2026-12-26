@@ -73,19 +73,21 @@ async function scheduleOne(journeyId: string) {
 				skip = reason(error);
 			}
 		}
-		if (slot)
-			await c.query(
-				`update occurrences set execution_id=$3,reason=$4 where journey_id=$1 and intended_at=$2`,
-				[id, slot.intended_at, execution, skip],
-			);
+		// Independent writes to already locked rows. A conflicting occurrence
+		// supplies a null timestamp so it can never overwrite the winner.
 		await c.query(
-			`update schedules set next_at=next_at+make_interval(mins=>minutes*$2::int),
-			invalid_revision=$3 where journey_id=$1`,
-			[id, missed + 1, skip === "INVALID_CONFIGURATION" ? due.revision : null],
-		);
-		await c.query(
-			"update workspaces set last_dispatch=clock_timestamp() where id=$1",
-			[workspace],
+			`with outcome as (
+				update occurrences set execution_id=$3, reason=$4
+				where journey_id=$1 and intended_at=$2
+			), advance as (
+				update schedules set next_at=next_at+make_interval(mins=>minutes*$5::int),
+					invalid_revision=$6 where journey_id=$1
+			)
+			update workspaces set last_dispatch=clock_timestamp() where id=$7`,
+			[
+				id, slot?.intended_at ?? null, execution, skip, missed + 1,
+				skip === "INVALID_CONFIGURATION" ? due.revision : null, workspace,
+			],
 		);
 		return true;
 	});

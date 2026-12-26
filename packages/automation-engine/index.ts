@@ -289,6 +289,8 @@ function requestFacts(route: Route): RequestFacts {
  * Executes a validated job inside an isolated browser context. Every failure is classified and
  * returned as a Result; the function never throws to the worker.
  */
+import { span } from "./profile.ts";
+
 export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
   const state: RunState = {
     diagnostics: [],
@@ -363,11 +365,13 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
 
     try {
       if (runtime.browserWs !== undefined) {
-        browser = await chromium.connect(validateBrowserWs(runtime.browserWs), { timeout: CONNECT_TIMEOUT_MS });
+        const connected = span("ipcConnect");
+        browser = await chromium.connect(validateBrowserWs(runtime.browserWs), { timeout: CONNECT_TIMEOUT_MS }).finally(connected);
       } else {
         if (runtime.nodeEnv === "production") {
           throw new Stop("INFRASTRUCTURE_ERROR", "local browser launch is disabled in production");
         }
+        const launched = span("launch");
         browser = await chromium.launch({
           headless: true,
           args: LAUNCH_ARGS,
@@ -376,7 +380,7 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
           handleSIGINT: false,
           handleSIGTERM: false,
           handleSIGHUP: false,
-        });
+        }).finally(launched);
       }
     } catch (error) {
       if (error instanceof Stop) throw error;
@@ -391,6 +395,7 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
 
     const mobile = definition.device === "mobile";
     try {
+      const created = span("context");
       context = await browser.newContext({
         viewport: {
           width: definition.width ?? (mobile ? 390 : 1280),
@@ -409,7 +414,7 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
         colorScheme: "light",
         reducedMotion: "reduce",
         permissions: [],
-      });
+      }).finally(created);
     } catch (error) {
       throw new Stop("INFRASTRUCTURE_ERROR", `browser context failed: ${truncate(messageOf(error))}`);
     }
@@ -417,7 +422,8 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
     context.setDefaultNavigationTimeout(definition.timeoutMs);
     const activeContext = context;
 
-    page = await activeContext.newPage();
+    const pageReady = span("page");
+    page = await activeContext.newPage().finally(pageReady);
     const active = page;
     active.on("pageerror", (error) => {
       state.pageErrors.push(error.message);
@@ -487,7 +493,8 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
           maskColor: "#FF00FF",
           timeout: budget,
         };
-        png = step?.locator ? await locate(target, step).screenshot(options) : await target.screenshot(options);
+        const captured = span("capture");
+        png = await (step?.locator ? locate(target, step).screenshot(options) : target.screenshot(options)).finally(captured);
       } catch (error) {
         pushDiagnostic(state, `screenshot failed: ${messageOf(error)}`);
         return;
@@ -753,7 +760,15 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
       const startedAt = performance.now();
       const errorsBefore = state.pageErrors.length;
       try {
-        await executeStep(step, timeout);
+        const finished = span("steps");
+        const detail = step.action === "navigate" ? span("navigation")
+          : ["wait", "condition", "visible"].includes(step.action) ? span("functionalWait") : undefined;
+        try {
+          await executeStep(step, timeout);
+        } finally {
+          detail?.();
+          finished();
+        }
         if (state.failure === undefined && state.pageErrors.length > errorsBefore) {
           recordFailure(state, "JAVASCRIPT_ERROR", `uncaught page error: ${state.pageErrors.at(-1) ?? ""}`, step.id);
         }
@@ -804,8 +819,16 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
   } finally {
     state.closing = true;
     if (removeAbort) removeAbort();
-    if (context) await context.close().catch(() => {});
-    if (browser) await browser.close().catch(() => {});
+    if (context) {
+      const closed = span("contextClose");
+      await context.close().catch(() => {});
+      closed();
+    }
+    if (browser) {
+      const closed = span("browserClose");
+      await browser.close().catch(() => {});
+      closed();
+    }
   }
 
   const failure = state.failure;

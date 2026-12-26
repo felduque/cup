@@ -99,6 +99,7 @@ export async function enqueue(
 			return { id: previous.id };
 		}
 	}
+	const reservation = performance.now();
 	const quota = (
 		await c.query("select * from workspace_budget where workspace_id=$1", [w])
 	).rows[0];
@@ -150,6 +151,11 @@ export async function enqueue(
 		if (prior) return prior;
 	}
 	ensure(row, 409, "Journey already queued or running");
+	if (process.env.CRP_PROFILE === "1")
+		console.log(JSON.stringify({
+			event: "quota.profile", execution: row.id,
+			reservationMs: performance.now() - reservation,
+		}));
 	return row;
 }
 export async function loadJob(c: Tx, id: string): Promise<Job> {

@@ -14,6 +14,7 @@ import { claim, clean, perform, reconcile } from "./loop.ts";
 import { dispatch } from "./scheduler.ts";
 import { deliver } from "./alerts.ts";
 import { progress } from "./health.ts";
+import { profile } from "../../packages/automation-engine/profile.ts";
 
 // The API is not a worker command: it owns its own lifetime in apps/api/main.ts.
 export type WorkerRole = Exclude<Role, "api">;
@@ -82,6 +83,13 @@ async function bridge(max: number) {
 
 export async function start(role: WorkerRole) {
 	const config = configuration(role);
+	const mode = process.env.CRP_GOVERNOR;
+	const guard = role === "execution" && mode && mode !== "off"
+		? (await import("../../infra/scripts/governor.mjs")).governor(
+			mode, config.slots, config.concurrency,
+			JSON.parse(process.env.CRP_RESOURCE_OPTIONS || "{}"),
+		)
+		: undefined;
 	const worker: Worker = identity(role, config.slots);
 	let state: State = "ready";
 	let stopping = false;
@@ -127,32 +135,84 @@ export async function start(role: WorkerRole) {
 			"loop",
 		);
 	async function slot(index: number) {
+		const enabled = process.env.CRP_PROFILE === "1";
+		let released = performance.now();
 		while (!stopping) {
-			let lease: Awaited<ReturnType<typeof claim>>;
-			try {
-				lease = await claim(worker.id, index);
-			} catch {
-				failure("claim");
-				await mark(false);
+			const reservation = guard?.acquire(state);
+			if (reservation?.reason) {
+				log("capacity.deferred", { slot: index, reason: reservation.reason });
 				await nap(config.pollMs);
 				continue;
 			}
+			let idle: boolean;
+			try {
+				idle = await attempt();
+			} finally {
+				if (reservation?.token) guard?.release(reservation.token);
+			}
+			if (idle) await nap(config.pollMs);
+		}
+
+		async function attempt() {
+			let lease: Awaited<ReturnType<typeof claim>>;
+			const times: Record<string, number> | undefined = enabled ? {} : undefined;
+			const poll = performance.now();
+			try {
+				lease = await profile(times, () => claim(worker.id, index));
+			} catch {
+				failure("claim");
+				guard?.feedback(performance.now() - poll, undefined, true);
+				await mark(false);
+				return true;
+			}
+			const acquired = performance.now();
 			await mark(true);
 			if (!lease) {
-				await nap(config.pollMs);
-				continue;
+				guard?.feedback(acquired - poll, 0, false);
+				return true;
 			}
 			occupied++;
 			log("execute", { slot: index, execution: lease.id });
+			const execution = performance.now();
+			const job = lease;
 			try {
-				await perform(lease);
+				try {
+					await profile(times, () => perform(job));
+				} finally {
+					if (times) times.execution = performance.now() - execution;
+				}
+				if (guard) {
+					try {
+						const { rows } = await db.query(
+							`select status='INFRA_ERROR' failed,
+							exists(select 1 from executions where status='QUEUED') pending
+							from executions where id=$1`, [job.id],
+						);
+						guard.feedback(acquired - poll, Number(rows[0]?.pending ?? false), rows[0]?.failed ?? true);
+					} catch {
+						guard.feedback(acquired - poll, undefined, true);
+						failure("capacity.feedback");
+					}
+				}
 				await mark(true);
 			} catch {
+				guard?.feedback(acquired - poll, undefined, true);
 				failure("perform");
 				await mark(false);
 			} finally {
 				occupied--;
+				const end = performance.now();
+				if (times) {
+					times.acquisition = acquired - poll;
+					times.idle = poll - released;
+					times.nextAcquisition = acquired - released;
+					times.occupancy = end - acquired;
+					times.nonBrowser = times.occupancy - (times.browser ?? 0);
+					log("execution.profile", { slot: index, execution: job.id, ms: times });
+				}
+				released = end;
 			}
+			return false;
 		}
 	}
 
@@ -167,6 +227,13 @@ export async function start(role: WorkerRole) {
 	progress(role, false);
 
 	const liveness = setInterval(() => {
+		if (guard && !stopping) {
+			const { capacity, reserved, available, limiting, lastSample, lastDecision } = guard.snapshot();
+			log("capacity.sample", {
+				configured: config.slots, occupied, reserved, available,
+				restricted: config.slots - capacity, limiting, lastSample, lastDecision,
+			});
+		}
 		if (!stopping)
 			beat(worker, state, occupied).catch(() => failure("heartbeat"));
 	}, 10000);

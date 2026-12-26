@@ -65,7 +65,7 @@ export async function overview(c: Tx, w: string, query: unknown, role: string) {
 			: [];
 	const metrics = (
 		await c.query(
-			`with selected as (select e.*,
+			`with selected as (select e.id,e.journey_id,e.status,e.duration_ms,e.queued_at,
     status in ('PASSED','FAILED','TIMED_OUT') and kind<>'PREVIEW' measured,kind='SCHEDULED' scheduled ${scoped})
     select count(*)::int total,
     (100*avg((status='PASSED')::int) filter(where measured))::float success,

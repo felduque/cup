@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { connect, createServer } from "node:net";
 import { unlink } from "node:fs/promises";
+import { renameSync, writeFileSync } from "node:fs";
 import { admissionGate } from "./admission.mjs";
 
 // Admission is positional so the container needs no environment (and therefore
@@ -28,6 +29,22 @@ function launch() {
 const startup = await launch();
 await startup.close();
 const gate = admissionGate(admission);
+let active = 0;
+if (["fixed", "adaptive"].includes(process.env.CRP_GOVERNOR)) {
+	const { sampleResources } = await import("./resource-sample.mjs");
+	function publish() {
+		const path = "/ipc/resources.json";
+		try {
+			const data = { ...sampleResources(), active };
+			writeFileSync(`${path}.tmp`, JSON.stringify(data), { mode: 0o600 });
+			renameSync(`${path}.tmp`, path);
+		} catch {
+			console.error(JSON.stringify({ event: "browser.sample_failed" }));
+		}
+	}
+	publish();
+	setInterval(publish, 1000).unref();
+}
 createServer(async (client) => {
 	// Bounded admission: excess connections are rejected, never queued into an
 	// unbounded pile of browser processes. There is no pool: each admitted
@@ -41,10 +58,14 @@ createServer(async (client) => {
 		client.destroy();
 		return;
 	}
+	active++;
 	let browser;
+	let launchMs;
 	try {
 		if (abort.signal.aborted) return;
+		const start = performance.now();
 		browser = await launch();
+		launchMs = performance.now() - start;
 		if (abort.signal.aborted) return;
 		const upstream = connect(
 			Number(new URL(browser.wsEndpoint()).port),
@@ -65,9 +86,15 @@ createServer(async (client) => {
 		console.error(JSON.stringify({ event: "browser.launch_failed" }));
 	} finally {
 		client.destroy();
+		const closing = performance.now();
 		if (!(await gate.release(browser ? browser.kill() : Promise.resolve()))) {
 			console.error(JSON.stringify({ event: "browser.cleanup_failed" }));
 			process.exit(1);
 		}
+		active--;
+		if (browser && process.env.CRP_PROFILE === "1")
+			console.log(JSON.stringify({
+				event: "browser.profile", launchMs, releaseMs: performance.now() - closing,
+			}));
 	}
 }).listen(path);
