@@ -48,15 +48,17 @@ export function client(origin: string) {
 		raw,
 	};
 }
-export async function harness(t: TestContext) {
+export async function harness(t: TestContext, beforeMigration?: () => Promise<void>) {
 	const root = await mkdtemp(join(tmpdir(), "crp-"));
 	const password = randomBytes(24).toString("hex");
 	const origin = "http://127.0.0.1:4320";
+	const port = Number(process.env.CRP_TEST_PG_PORT ?? 54389);
+	assert(Number.isInteger(port) && port > 1023 && port <= 65535);
 	Object.assign(process.env, {
 		NODE_ENV: "test",
 		CRP_TEST_STORE: "1",
 		APP_URL: origin,
-		DATABASE_URL: `postgres://postgres:${password}@127.0.0.1:54389/postgres`,
+		DATABASE_URL: `postgres://postgres:${password}@127.0.0.1:${port}/postgres`,
 		SMTP_URL: "smtp://127.0.0.1:4321",
 		MAIL_FROM: "test@example.test",
 		DATA_KEY: randomBytes(32).toString("hex"),
@@ -67,7 +69,7 @@ export async function harness(t: TestContext) {
 	});
 	const pg = new EmbeddedPostgres({
 		databaseDir: join(root, "pg"),
-		port: 54389,
+		port,
 		user: "postgres",
 		password,
 		persistent: true,
@@ -105,6 +107,7 @@ export async function harness(t: TestContext) {
 		await rm(root, { recursive: true, force: true });
 	});
 	const { migrate } = await import("../packages/database/migrate.ts");
+	await beforeMigration?.();
 	await migrate();
 	await migrate();
 	const { app } = await import("../apps/api/server.ts");

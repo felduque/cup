@@ -3,6 +3,7 @@ import { createServer, connect } from "node:net";
 import { once } from "node:events";
 import { z } from "zod";
 import { db } from "../../packages/database/index.ts";
+import { schemaStatus } from "../../packages/database/schema.ts";
 import {
 	beat,
 	identity,
@@ -83,6 +84,9 @@ async function bridge(max: number) {
 
 export async function start(role: WorkerRole) {
 	const config = configuration(role);
+	progress(role, false);
+	const status = await schemaStatus();
+	if (status !== "READY") throw Error(status);
 	const mode = process.env.CRP_GOVERNOR;
 	const guard = role === "execution" && mode && mode !== "off"
 		? (await import("../../infra/scripts/governor.mjs")).governor(

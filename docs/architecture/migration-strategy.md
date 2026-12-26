@@ -21,3 +21,26 @@ No rollout was executed. Each gate requires a disposable rehearsal, an owner, an
 * **Analytics:** compare tenant/day/region counts and weighted ratios exactly, and duration quantiles within a declared approximation error. Preserve status taxonomy and raw sampled rows until audits pass. Verify erasure and late corrections before changing the read path.
 * **Browser:** compare cold processes with disposable contexts on identical traces, test user-data leakage across subsequent jobs and crash fan-out. A throughput improvement cannot compensate for a weaker sandbox. Keep a cold path selectable per tenant.
 * **Orchestration:** start with versioned Compose per host, externally controlled rollout inventory, health checks and manual drain. Before adopting an orchestrator, compare node replacement time, secret distribution, scheduler fairness, zone loss, upgrade/rollback effort and on-call hours including control-plane cost.
+
+## Startup gate and controlled recovery (1.1C)
+
+1. Drain traffic and stop all worker roles. Snapshot the database and check
+   restore access. Never change the schema under admitted processes.
+2. Run `pnpm migrate` once with the release image and migration identity.
+   The transaction takes advisory lock 71000 before checking the ordered
+   ledger. Repeat invocations serialize. No service performs automatic DDL.
+3. Start workers, then the API. `/health` only proves liveness. `/ready`
+   must return 200 with a healthy execution worker before routing traffic.
+   Each request except liveness incurs one schema query before admission. Workers
+   fail startup before registering or claiming; restart them after repair.
+4. `MIGRATIONS_PENDING` means a missing ledger or suffix. `SCHEMA_INCOMPATIBLE`
+   means an unexpected version or failed structural check. These are targeted
+   checks, not a full catalog audit. For `DATABASE_UNAVAILABLE`, check connectivity
+   and permissions. Never edit the ledger to suppress a failure.
+
+On `MIGRATION_FAILED`, keep traffic drained. Verify the ledger and snapshot;
+the CUP transaction rolls back, but initial auth setup uses its own connection.
+Retry only after fixing the cause. For rollback, restore the matching snapshot
+into an isolated database and validate the previous release before switching;
+do not drop additive objects in place. For local integration with a busy default
+port, set `CRP_TEST_PG_PORT` to a free loopback port (default 54389).

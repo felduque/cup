@@ -11,19 +11,29 @@ const log = (event: string, extra: Record<string, unknown> = {}) =>
 
 const { app } = await import("./server.ts");
 const { db } = await import("../../packages/database/index.ts");
+const { schemaStatus } = await import("../../packages/database/schema.ts");
 const { beat, identity } = await import("../../packages/database/heartbeat.ts");
 
 // The API registers with the same identity contract as every worker role, but
 // it advertises no claim capacity: readiness is about execution workers only.
 const worker = { ...identity("api", 0), id: instance };
 const server = app().listen(port, host);
-const liveness = setInterval(() => {
-	beat(worker, "ready", 0, true).catch(() => log("api.heartbeat_failure"));
-}, 10000);
-log("api.ready", { host, port, protocol: worker.protocol });
-await beat(worker, "ready", 0, true).catch(() => log("api.heartbeat_failure"));
-
 let closing = false;
+let ready = false;
+async function heartbeat() {
+	const status = await schemaStatus();
+	if (closing) return;
+	if (status !== "READY") {
+		ready = false;
+		return log("api.unavailable", { reason: status });
+	}
+	if (!ready) log("api.ready", { host, port, protocol: worker.protocol });
+	ready = true;
+	await beat(worker, "ready", 0, true).catch(() => log("api.heartbeat_failure"));
+}
+const liveness = setInterval(heartbeat, 10000);
+log("api.listening", { host, port, protocol: worker.protocol });
+await heartbeat();
 async function shutdown(signal: string) {
 	if (closing) return;
 	closing = true;

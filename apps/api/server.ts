@@ -2,6 +2,7 @@ import express, { type Request, type ErrorRequestHandler } from "express";
 import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import { z } from "zod";
 import { auth } from "./auth.ts";
+import { schemaStatus } from "../../packages/database/schema.ts";
 import {
 	db,
 	ensure,
@@ -240,6 +241,14 @@ export function app() {
 	});
 	server.get("/health", (_, res) => {
 		res.json({ ok: true, instance: process.env.CRP_INSTANCE_ID ?? null });
+	});
+	server.use(async (_, res, next) => {
+		const status = await schemaStatus();
+		if (status !== "READY") {
+			res.status(503).json({ error: status });
+			return;
+		}
+		next();
 	});
 	server.get("/ready", async (_, res) => {
 		// Readiness is execution capability, not general liveness: another role's
