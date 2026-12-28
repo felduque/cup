@@ -1,8 +1,91 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
+
 export const storeUrl = "http://127.0.0.1:4319";
-export async function storefront() {
-	const state = { mode: "ok", token: "" };
+
+const htmlType = "text/html; charset=utf-8";
+const jsonType = "application/json; charset=utf-8";
+const textType = "text/plain; charset=utf-8";
+const productBody = JSON.stringify({ price: 10, currency: "USD", stock: true });
+
+type FixtureReply = { status: number; contentType: string; body: string };
+
+const monitorReplies: Record<string, FixtureReply> = {
+	"/monitor/ok": {
+		status: 200,
+		contentType: htmlType,
+		body: "<!doctype html><h1>Healthy storefront</h1><p>In stock</p>",
+	},
+	"/monitor/missing": { status: 404, contentType: textType, body: "Not found" },
+	"/monitor/error": {
+		status: 500,
+		contentType: textType,
+		body: "Internal error",
+	},
+	"/monitor/unexpected": {
+		status: 200,
+		contentType: htmlType,
+		body: "<!doctype html><h1>Maintenance</h1><p>Unexpected content</p>",
+	},
+	"/monitor/product": { status: 200, contentType: jsonType, body: productBody },
+	"/monitor/invalid-json": {
+		status: 200,
+		contentType: jsonType,
+		body: '{"price":',
+	},
+	"/monitor/missing-property": {
+		status: 200,
+		contentType: jsonType,
+		body: '{"currency":"USD","stock":true}',
+	},
+	"/monitor/wrong-price": {
+		status: 200,
+		contentType: jsonType,
+		body: '{"price":12,"currency":"USD","stock":true}',
+	},
+	"/monitor/sold-out": {
+		status: 200,
+		contentType: jsonType,
+		body: '{"price":10,"currency":"USD","stock":false}',
+	},
+	"/monitor/empty-catalog": {
+		status: 200,
+		contentType: htmlType,
+		body: "<!doctype html><h1>Catalog</h1><p>No products</p>",
+	},
+	"/monitor/frontend/broken": {
+		status: 200,
+		contentType: htmlType,
+		body: "<!doctype html><title>Broken frontend</title><h1>Storefront broken</h1><script>throw Error('fixture frontend failure')</script>",
+	},
+	"/monitor/api/broken": {
+		status: 500,
+		contentType: jsonType,
+		body: '{"error":"api unavailable"}',
+	},
+	"/monitor/checkout": {
+		status: 503,
+		contentType: textType,
+		body: "Checkout unavailable",
+	},
+};
+
+export async function storefront(port = 4319) {
+	const state = {
+		mode: "ok",
+		token: "",
+		recovered: false,
+		flakyRequests: 0,
+	};
+	const timers = new Set<ReturnType<typeof setTimeout>>();
+	const sleep = (ms: number) =>
+		new Promise<void>((resolve) => {
+			const timer = setTimeout(() => {
+				timers.delete(timer);
+				resolve();
+			}, ms);
+			timers.add(timer);
+		});
 	const server = createServer(async (req, res) => {
 		const path = req.url;
 		res.setHeader("Cache-Control", "no-store");
@@ -14,7 +97,7 @@ export async function storefront() {
 			res.writeHead(204).end();
 			return;
 		}
-		res.setHeader("Content-Type", "text/html; charset=utf-8");
+		res.setHeader("Content-Type", htmlType);
 		const fixture = path?.match(/^\/runtime\/(2|10|30)$/);
 		if (fixture && process.env.NODE_ENV === "test") {
 			const ms = Number(fixture[1]) * 1000 - 750;
@@ -23,7 +106,60 @@ export async function storefront() {
 			);
 			return;
 		}
-		if (state.mode === "slow") await new Promise((r) => setTimeout(r, 8000));
+		const monitorPath = path?.split("?")[0];
+		if (
+			process.env.NODE_ENV === "test" &&
+			monitorPath?.startsWith("/monitor/")
+		) {
+			const reply = monitorReplies[monitorPath];
+			if (reply) {
+				res.setHeader("Content-Type", reply.contentType);
+				res.writeHead(reply.status).end(reply.body);
+				return;
+			}
+			if (monitorPath === "/monitor/redirect") {
+				res.writeHead(302, { Location: "/monitor/product" }).end();
+				return;
+			}
+			if (monitorPath === "/monitor/slow") {
+				await sleep(300);
+				if (!res.destroyed) {
+					res.setHeader("Content-Type", jsonType);
+					res.writeHead(200).end(productBody);
+				}
+				return;
+			}
+			if (monitorPath === "/monitor/timeout") {
+				await sleep(30_000);
+				if (!res.destroyed) {
+					res.setHeader("Content-Type", jsonType);
+					res.writeHead(200).end(productBody);
+				}
+				return;
+			}
+			if (monitorPath === "/monitor/flaky") {
+				state.flakyRequests += 1;
+				if (state.flakyRequests % 2 === 1) {
+					res.setHeader("Content-Type", textType);
+					res.writeHead(500).end("Intermittent failure");
+				} else {
+					res.setHeader("Content-Type", jsonType);
+					res.writeHead(200).end(productBody);
+				}
+				return;
+			}
+			if (monitorPath === "/monitor/recovery") {
+				if (state.recovered) {
+					res.setHeader("Content-Type", jsonType);
+					res.writeHead(200).end(productBody);
+				} else {
+					res.setHeader("Content-Type", textType);
+					res.writeHead(500).end("Unavailable");
+				}
+				return;
+			}
+		}
+		if (state.mode === "slow") await sleep(8000);
 		if (state.mode === "500") {
 			res.writeHead(500).end("Unavailable");
 			return;
@@ -43,10 +179,15 @@ export async function storefront() {
 			`<!doctype html><title>Test store</title>${state.mode === "js" ? "<script>throw Error('fixture')</script>" : ""}${pages[path ?? "/"] ?? "Not found"}`,
 		);
 	});
-	server.listen(4319, "127.0.0.1");
+	server.listen(port, "127.0.0.1");
 	await once(server, "listening");
+	const address = server.address();
+	const listening = typeof address === "object" && address ? address.port : port;
 	return Object.assign(state, {
+		url: `http://127.0.0.1:${listening}`,
 		close: () => {
+			for (const timer of timers) clearTimeout(timer);
+			timers.clear();
 			server.close();
 			server.closeAllConnections();
 		},
