@@ -7,10 +7,12 @@ Deferring disk-intensive tests does not close these functional gaps.
 
 ## What was checked
 
-The isolated regression archive combines `ee4ae95`, the three uncommitted
-FinOps files and the staged storefront changes from the separate fixtures
-worktree. It is not identical to the branch tip. Do not publish its results
-as proof of a committed release. No merchant traffic or deployment is needed.
+The isolated regression archive combined `ee4ae95` with the FinOps files
+and the storefront fixtures before their commits. These are archive results,
+not a full rerun on the published branch. On December 28, the fixtures were
+recovered from the retained Git index and checked for an exact match.
+The combined workspace passed 9 fixture tests, 23 FinOps tests, focused
+lint and typecheck. These reruns are not additional coverage in the totals.
 
 | Combined archive check | Result |
 | --- | --- |
@@ -34,6 +36,8 @@ port 55489. No production database or live store was used.
 | `429f4f7` | Versioned definitions and engine selector, including v1 reads |
 | `39e0723` | Declarative API assertions |
 | `ee4ae95` | HTTP/API transport and normalized failure handling |
+| `006ca74` | FinOps companion for mixed engine frequencies and conditional checks |
+| `67e1aca` | Isolated storefront and API fixtures |
 
 Independent checks covered schema admission, transport and fixture behavior.
 The schema regression now denies all readiness route variants on drift.
@@ -41,7 +45,8 @@ The API adds one schema query per non-liveness request. Its aggregate cost
 under production traffic has not been measured. Positive TLS expiry and
 authenticated HTTPS delivery have not been demonstrated on controlled TLS.
 The native review has no receipt; [the STATUS issue](https://github.com/Gentleman-Programming/gentle-ai/issues/6553#issuecomment-8084084771)
-is separate from Docker availability.
+is separate from Docker availability. Native review of FinOps and fixtures
+also remains pending: the requested reviewer agents were unavailable.
 
 ## PostgreSQL growth — passed through 100,000 executions
 
@@ -92,4 +97,4 @@ soak depend on a fresh build. Staging profile and real pricing remain open.
 - Benchmark equivalent coverage across four engines. No observed Browser
   occupancy reduction, monetary savings or cross-engine throughput is claimed.
 - Integrate the outstanding work, rerun on committed bytes, and perform the
-  full independent review before deciding whether to publish.
+  full independent review before considering merge or staging.
