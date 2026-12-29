@@ -13,6 +13,25 @@ export async function record(c: Tx, id: string) {
 		)
 	).rows[0];
 	if (r.kind === "PREVIEW" || r.status === "CANCELLED") return;
+	if (r.kind === "DERIVED") {
+		// Attach evidence to the exact triggering event, never to the most
+		// recent incident for a store. A confirmation cannot close a target's
+		// unrelated incident or issue a second alert for the same failure.
+		const linked = await c.query(
+			`insert into events(incident_id,kind,run_id)
+			select ev.incident_id,$3,$1 from events ev join incidents i on i.id=ev.incident_id
+			where ev.run_id=$2 and i.workspace_id=$4 and not exists
+			(select from events seen where seen.run_id=$1 and seen.incident_id=i.id)
+			order by ev.id limit 1`,
+			[
+				id,
+				r.parent_id,
+				r.correlation ?? "CONFIRMATION_UNAVAILABLE",
+				r.workspace_id,
+			],
+		);
+		if (linked.rowCount || r.status === "PASSED") return;
+	}
 	let kind: string | undefined;
 	let incident: string | undefined;
 	let duration = 0;

@@ -833,6 +833,7 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
 
   const failure = state.failure;
   return {
+    browserAcquired: browser !== undefined,
     status: failure === undefined ? "PASSED" : statusForFailure(failure),
     ...(failure === undefined ? {} : { error: failure }),
     ...(state.message === undefined ? {} : { message: redact(state.message, state.secrets) }),

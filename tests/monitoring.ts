@@ -351,6 +351,7 @@ test("operational and consumption read models stay scoped and measurable", async
 		[scheduled, nightly, weekly].sort(),
 	);
 	assert.equal(m.dimensions.workspace.consumed_ms, 1500);
+	assert.equal(m.dimensions.workspace.engine,"BROWSER");
 
 	const c = o.consumption;
 	assert.equal(c.period_hours, 24);

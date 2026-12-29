@@ -172,7 +172,7 @@ export async function executeMonitor(
 		)
 			throw Error("Mismatched engine result");
 		usage.browserMs = Date.now() - started;
-		usage.launches = response.result.error === "INVALID_CONFIGURATION" ? 0 : 1;
+		usage.launches = response.result.browserAcquired ? 1 : 0;
 		return { ...response.result, meter: usage };
 	}
 	const auth = task.engine === "API" ? task.auth : undefined;

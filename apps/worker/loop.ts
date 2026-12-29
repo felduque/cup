@@ -269,8 +269,8 @@ async function persist(
 				result.message ?? result.error,
 			],
 		);
-		await record(c, r.id);
 		await confirm(c, r.id, result);
+		await record(c, r.id);
 	}
 	return final;
 }

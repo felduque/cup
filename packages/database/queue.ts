@@ -7,6 +7,16 @@ import {
 import { ensure, type Tx, fixture, open } from "./index.ts";
 
 export const verified = "verified_at > now()-interval '30 days'";
+// Network reservations include retries and redirects. Subtract already
+// settled hops from live reservations so a retry never charges twice.
+export const networkBudget = `select w.id,w.http_limit,w.api_limit,
+	coalesce(sum(u.http_requests) filter(where e.queued_at>=p.start_at),0) used_http,
+	coalesce(sum(u.api_requests) filter(where e.queued_at>=p.start_at),0) used_api,
+	coalesce(sum(greatest(0,e.reserved_http-coalesce(u.http_requests,0))) filter(where e.status in ('QUEUED','RUNNING')),0) pending_http,
+	coalesce(sum(greatest(0,e.reserved_api-coalesce(u.api_requests,0))) filter(where e.status in ('QUEUED','RUNNING')),0) pending_api
+	from workspaces w cross join lateral (select date_bin(make_interval(hours=>w.period_hours),now(),timestamptz '1970-01-01') start_at) p
+	left join executions e on e.workspace_id=w.id and (e.status in ('QUEUED','RUNNING') or e.queued_at>=p.start_at)
+	left join usage u on u.run_id=e.id where w.id=$1 group by w.id`;
 export async function forecast(c: Tx, workspace: string) {
 	const row = (
 		await c.query(
@@ -14,7 +24,10 @@ export async function forecast(c: Tx, workspace: string) {
 		coalesce(sum(ceil(w.period_hours*60.0/p.minutes)) filter
 		(where j.active and s.active and not s.archived),0)::bigint runs,
 		coalesce(sum(ceil(w.period_hours*60.0/p.minutes)) filter
-		(where j.active and s.active and not s.archived and coalesce(v.definition#>>'{task,engine}','BROWSER') not in ('HTTP','API')),0)::bigint browser_runs
+		(where j.active and s.active and not s.archived and
+		(coalesce(v.definition#>>'{task,engine}','BROWSER')='BROWSER' or
+		 exists(select from jsonb_array_elements(v.definition#>'{task,segments}') seg
+		 where seg#>>'{task,engine}'='BROWSER' and seg->>'enabled' is distinct from 'false'))),0)::bigint browser_runs
 		from workspaces w left join journeys j on j.workspace_id=w.id
 		left join versions v on v.journey_id=j.id and v.revision=j.revision
 		left join stores s on j.store_id=s.id left join schedules p on p.journey_id=j.id
@@ -143,20 +156,14 @@ export async function enqueue(
 	const http = requests("HTTP");
 	const api = requests("API");
 	if (http || api) {
-		const limits = (
-			await c.query(
-				`select w.http_limit,w.api_limit,
-			coalesce(sum(case when e.status in ('QUEUED','RUNNING') then e.reserved_http else u.http_requests end),0) http,
-			coalesce(sum(case when e.status in ('QUEUED','RUNNING') then e.reserved_api else u.api_requests end),0) api
-			from workspaces w left join executions e on e.workspace_id=w.id and
-			(e.status in ('QUEUED','RUNNING') or e.queued_at>=date_bin(make_interval(hours=>w.period_hours),now(),timestamptz '1970-01-01'))
-			left join usage u on u.run_id=e.id where w.id=$1 group by w.id`,
-				[w],
-			)
-		).rows[0];
+		const limits = (await c.query(networkBudget, [w])).rows[0];
 		ensure(
-			(!http || Number(limits.http) + http <= limits.http_limit) &&
-				(!api || Number(limits.api) + api <= limits.api_limit),
+			(!http ||
+				Number(limits.used_http) + Number(limits.pending_http) + http <=
+					limits.http_limit) &&
+				(!api ||
+					Number(limits.used_api) + Number(limits.pending_api) + api <=
+						limits.api_limit),
 			429,
 			"Network request limit reached",
 		);

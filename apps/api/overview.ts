@@ -9,6 +9,7 @@ const filters = z.object({
 		.default(1),
 	store: z.uuid().optional(),
 	journey: z.uuid().optional(),
+	engine:z.enum(["BROWSER","HTTP","API","HYBRID"]).optional(),
 	status: z
 		.enum([
 			"QUEUED",
@@ -26,9 +27,9 @@ export const runFields =
 	"e.id,e.store_id,e.journey_id,e.revision,e.kind,e.status,e.queued_at,e.started_at,e.finished_at,e.duration_ms,e.error,e.step_id,e.message,e.attempts,e.device,e.browser,e.engine,e.parent_id,e.root_id,e.correlation,e.trigger_reason";
 export async function overview(c: Tx, w: string, query: unknown, role: string) {
 	const f = filters.parse(query);
-	const params = [w, f.days, f.store, f.journey, f.status];
+	const params = [w, f.days, f.store, f.journey, f.status,f.engine];
 	const scoped = `from executions e where e.workspace_id=$1 and e.queued_at>=now()-make_interval(days=>$2::int)
-    and ($3::uuid is null or e.store_id=$3) and ($4::uuid is null or e.journey_id=$4) and ($5::text is null or e.status=$5)`;
+    and ($3::uuid is null or e.store_id=$3) and ($4::uuid is null or e.journey_id=$4) and ($5::text is null or e.status=$5) and ($6::text is null or e.engine=$6)`;
 	const list = async (sql: string) => (await c.query(sql, [w])).rows;
 	const workspace = (await list("select * from workspaces where id=$1"))[0];
 	const stores =
@@ -41,7 +42,7 @@ export async function overview(c: Tx, w: string, query: unknown, role: string) {
     where j.workspace_id=$1 and not s.archived order by j.name`);
 	const runs = (
 		await c.query(
-			`select ${runFields} ${scoped} order by queued_at desc,id limit 25 offset $6`,
+			`select ${runFields} ${scoped} order by queued_at desc,id limit 25 offset $7`,
 			[...params, (f.page - 1) * 25],
 		)
 	).rows;

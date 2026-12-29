@@ -1,5 +1,29 @@
 # HTTP contract (same origin, JSON, v1)
 
+### Multi-engine extensions
+
+Journey writes accept `definition` v1 or v2 and optional `confirmations` as
+defined in `packages/contracts/monitor.ts`. `until` for Hybrid is a one-based
+segment number encoded as a string. API credentials use `POST /secrets` with
+an additional `storeId` for a verified HTTPS store. `GET /runs/:id` adds
+`usage` and `related`. Confirmation outcomes annotate the originating incident
+without counting as a new failure or recovery. Maintenance suppresses new
+derived work. No derived run adds an intended schedule occurrence.
+
+`GET /overview?engine=HTTP|API|BROWSER|HYBRID` filters paginated runs and
+headline execution metrics. Coverage still measures schedule intent.
+`monitoring.dimensions.engines` compares logical engine groups with separate
+`p95_ms` values, ordered by descending run count then engine name. The
+workspace `engine` is the sole engine, `MIXED` for several or `null` for no
+runs. `consumption.actual` adds `http_requests`, `api_requests`,
+`http_ms`, `api_ms`, `transfer_bytes` (network bodies, distinct from artifact
+bytes) and `browser_launches` (successful local launches or isolated browser
+connections, not failed startup attempts). Hybrid contributes one run and the
+sum of its executed leaves. Historical rows pre-dating metering lack launch
+observations. `consumption.network.HTTP` and `.API` expose `limit`, `used`,
+`reserved`, `available` for the workspace billing period, not the rolling
+dashboard window. Live reservations exclude hops already charged on retries.
+
 Use camelCase input as below, snake_case rows as returned by PostgreSQL, UUID id strings, ISO dates, `{error:string}` on failure. POST returns `{id}` or `{ok:true}` unless noted. Use `packages/contracts/index.ts` as the definition contract (role value is role, name is accessible name; condition means wait for contained text; http is latest document status; url contains value; scroll by pixels; fill takes only secretId).
 
 - Better Auth `/api/auth/` endpoints `sign-up/email` (name,email,password), `sign-in/email`, `sign-out`, `request-password-reset` (email,redirectTo), `reset-password` (token,newPassword), `update-user` (name). Reset link redirects to `/?token=...`.

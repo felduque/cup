@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Tx } from "../../packages/database/index.ts";
-import { forecast } from "../../packages/database/queue.ts";
+import { forecast,networkBudget } from "../../packages/database/queue.ts";
 
 export type Scope = { days: number; store?: string; journey?: string };
 
@@ -117,13 +117,24 @@ export async function readModels(c: Tx, w: string, scope: Scope) {
 		select reason,count(*)::int occurrences,sum(slots)::int slots from intent
 		where reason is not null and slots>0 group by reason order by slots desc,reason limit 8`);
 	const reservations = (
-		await c.query("select * from workspace_budget where workspace_id=$1", [w])
+		await c.query(`select b.*,n.* from workspace_budget b join (${networkBudget}) n on b.workspace_id=n.id where b.workspace_id=$1`, [w])
 	).rows[0];
+	const requestBalance=(key:"http"|"api")=>{
+		const limit=count(reservations[`${key}_limit`]);
+		const used=count(reservations[`used_${key}`]);
+		const reserved=count(reservations[`pending_${key}`]);
+		return {limit,used,reserved,available:Math.max(0,limit-used-reserved)};
+	};
 
 	// One scoped scan. The empty grouping set includes runs without usage;
 	// actual consumption counts only usage rows. Resolve names after ranking.
 	const totals = await rows(`with grouped as (
-		select e.store_id,e.journey_id,count(*)::int runs,
+		select e.store_id,e.journey_id,e.engine engine_group,count(*)::int runs,
+			case when min(e.engine)=max(e.engine) then min(e.engine) when count(*)>0 then 'MIXED' end engine,
+			percentile_cont(0.95) within group(order by e.duration_ms) p95_ms,
+			coalesce(sum(u.http_requests),0)::float http_requests,coalesce(sum(u.api_requests),0)::float api_requests,
+			coalesce(sum(u.http_ms),0)::float http_ms,coalesce(sum(u.api_ms),0)::float api_ms,
+			coalesce(sum(u.transfer_bytes),0)::float transfer_bytes,coalesce(sum(u.browser_launches),0)::float browser_launches,
 			coalesce(sum(u.browser_ms),0)::float consumed_ms,
 			coalesce(sum(e.reserved_ms),0)::float reserved_ms,coalesce(avg(u.queue_ms),0)::float queue_ms,
 			coalesce(avg(e.duration_ms),0)::float duration_ms,coalesce(sum(d.total),0)::int steps,
@@ -133,23 +144,25 @@ export async function readModels(c: Tx, w: string, scope: Scope) {
 			coalesce(sum(u.retries),0)::int retries,coalesce(sum(u.captures),0)::int captures
 		from executions e left join usage u on u.run_id=e.id
 		left join dashboard_steps d on d.run_id=e.id where ${onRuns}
-		group by grouping sets ((e.store_id),(e.journey_id),())
+		group by grouping sets ((e.store_id),(e.journey_id),(e.engine),())
 	), ranked as (
-		select *,row_number() over (partition by store_id is null,journey_id is null
-			order by runs desc,store_id,journey_id) position from grouped
+		select *,row_number() over (partition by store_id is null,journey_id is null,engine_group is null
+			order by runs desc,store_id,journey_id,engine_group) position from grouped
 	)
 	select r.*,coalesce(s.name,j.name) name from ranked r
 	left join stores s on s.id=r.store_id and s.workspace_id=$1
 	left join journeys j on j.id=r.journey_id and j.workspace_id=$1
 	where position<=10 order by position`);
 	const stores = [];
+	const engines=[];
 	const journeys = [];
 	let workspace: Record<string, unknown> | undefined;
 	let actual: Record<string, unknown> | undefined;
 	for (const row of totals) {
-		const { store_id, journey_id, name, position: _position,
+		const { store_id, journey_id,engine_group, name, position: _position,
 			used_runs, queued_ms, retries, captures, ...metrics } = row;
-		if (store_id) stores.push({ id: store_id, name, ...metrics });
+		if(engine_group) engines.push(metrics);
+		else if (store_id) stores.push({ id: store_id, name, ...metrics });
 		else if (journey_id) journeys.push({ id: journey_id, name, ...metrics });
 		else {
 			workspace = metrics;
@@ -158,7 +171,8 @@ export async function readModels(c: Tx, w: string, scope: Scope) {
 		}
 	}
 	if (!workspace || !actual) throw Error("Missing workspace aggregate");
-	const runs = await rows(`select e.id,e.store_id,e.journey_id,e.kind,e.status,e.browser,e.queued_at,
+	const runs = await rows(`select e.id,e.store_id,e.journey_id,e.kind,e.status,e.browser,e.engine,e.queued_at,
+		u.http_requests,u.api_requests,u.transfer_bytes,u.browser_launches,u.http_ms,u.api_ms,
 		e.duration_ms,e.attempts,e.acquisition_ms,e.reserved_ms,coalesce(u.browser_ms,0)::int consumed_ms,
 		coalesce(u.queue_ms,0)::int queue_ms,coalesce(u.bytes,0)::int bytes,${steps} steps
 		from executions e left join usage u on u.run_id=e.id where ${onRuns}
@@ -265,13 +279,14 @@ export async function readModels(c: Tx, w: string, scope: Scope) {
 				},
 			],
 			dimensions: {
-				runs: runs.map((row) => ({ ...row, engine: "BROWSER" })),
+				runs,engines,
 				stores,
 				journeys,
-				workspace: { ...workspace, engine: "BROWSER" },
+				workspace,
 			},
 		},
 		consumption: {
+			network:{HTTP:requestBalance("http"),API:requestBalance("api")},
 			period_hours: count(reservations.period_hours),
 			warning: expected.warning,
 			forecast: {
@@ -299,6 +314,9 @@ export async function readModels(c: Tx, w: string, scope: Scope) {
 				),
 			},
 			actual: {
+				http_requests:count(workspace.http_requests),api_requests:count(workspace.api_requests),
+				http_ms:count(workspace.http_ms),api_ms:count(workspace.api_ms),
+				transfer_bytes:count(workspace.transfer_bytes),browser_launches:count(workspace.browser_launches),
 				runs: count(actual.runs),
 				browser_ms: count(actual.browser_ms),
 				queue_ms: count(actual.queue_ms),

@@ -622,6 +622,7 @@ test("requires BROWSER_WS in production and never launches a local browser", {ti
   const result = await run(target, {env: {NODE_ENV: "production", CRP_TEST_STORE: undefined, BROWSER_WS: undefined}});
   assertFailed(result, "INFRASTRUCTURE_ERROR", "INFRA_ERROR");
   assert.match(result.message ?? "", /BROWSER_WS/);
+  assert.equal(result.browserAcquired, false);
 });
 
 test("reports infrastructure failure when the browser server is unreachable", {timeout: 30_000}, async () => {

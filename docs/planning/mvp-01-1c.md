@@ -55,9 +55,9 @@ evidence until a result is recorded. `COMPLETED` refers only to that row.
 | C1 Browser compatibility | `apps/worker/adapters.ts` | E2E-03/11 | PARTIAL | Legacy E2E before integration |
 | C2 Hybrid orchestration, segment state and results | `packages/contracts/monitor.ts`, `apps/worker/{execute-monitor,segment-capacity}.ts` | `tests/hybrid.ts`, `tests/hybrid-safety.ts` | COMPLETED | Real checkout, segment deadlines, disabled steps, WARN and capacity contention passed. Visual E2E tracked separately. |
 | C2 Conditional execution, limits, replay and correlation | `apps/worker/confirm.ts`, `packages/database/005.sql`, `apps/api/catalog.ts` | `tests/hybrid.ts`, `tests/hybrid-safety.ts` | COMPLETED | Six predicates, graph edit race, cross-workspace rejection, retry and lease replay passed; independent S4/S12 verified. |
-| C3 Per-engine reservations and usage | `apps/worker/adapters.ts`, `packages/database/queue.ts` | E2E-08/10 | PENDING | — |
+| C3 Per-engine reservations and usage | `apps/worker/execute-monitor.ts`, `packages/database/queue.ts`, `apps/api/monitoring.ts` | `tests/engine-accounting.ts`, `tests/accounting-*.ts` | COMPLETED | Independent concurrent admission, retry reconciliation, Hybrid totals and Browser acquisition checks passed |
 | C3 FinOps mixed scenarios | `infra/scripts/engine-costs.mjs` | `tests/engine-costs.test.mjs` | COMPLETED | 006ca74, modeled not measured |
-| C3 Incidents, recovery, notifications | `apps/worker/{incidents,alerts}.ts` | E2E-06/07 | PARTIAL | Existing Browser lifecycle only |
+| C3 Incidents, recovery, notifications | `apps/worker/{confirm,incidents,alerts}.ts` | `tests/engine-accounting.ts`, `tests/accounting-incidents.ts` | COMPLETED | Explicit parent correlation, disagreement, recovery and maintenance tested. SMTP, Telegram and Discord queued only; no live sends. |
 | C4 Four visual builders, previews, activation, editing | `apps/web/app/console` | E2E-01–05/11/12 | PARTIAL | Browser only |
 | C4 Filters, coverage, dashboard and timeline | `apps/api/monitoring.ts`, `apps/web/app/console` | E2E-06/08/12 | PENDING | — |
 | C5 Fixtures | `tests/store.ts` | `tests/monitor-fixtures.test.ts` | COMPLETED | 67e1aca, 9 passed |

@@ -59,9 +59,12 @@ export async function confirm(c: Tx, id: string, result: Result) {
 			matches(r, result) && row.depth < Math.min(row.depth_limit, r.maxDepth),
 	);
 	if (!rules.length) return;
-	await c.query("select id from workspaces where id=$1 for update", [
-		row.workspace_id,
-	]);
+	const active = await c.query(
+		`select id from workspaces where id=$1 and
+		(now() between maintenance_start and maintenance_end) is not true for update`,
+		[row.workspace_id],
+	);
+	if (!active.rowCount) return;
 	const root = row.root_id ?? id;
 	for (const rule of rules) {
 		const allowed = await c.query(

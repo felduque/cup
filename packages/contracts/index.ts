@@ -221,6 +221,7 @@ export type Failure =
 	| "INFRASTRUCTURE_ERROR"
 	| "CANCELLED";
 export type Result = {
+	browserAcquired?:boolean;
 	status: "PASSED" | "FAILED" | "TIMED_OUT" | "INFRA_ERROR" | "CANCELLED";
 	error?: Failure;
 	message?: string;
