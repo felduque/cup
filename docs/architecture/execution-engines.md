@@ -18,6 +18,26 @@ actual hops. They consume no Browser time. API secrets are created by passing
 are encrypted with the workspace and origin as context and cannot be used
 as Browser secrets. Existing unbound Browser secrets cannot authenticate APIs.
 
+### Hybrid and conditional runs (migration 005)
+
+Drain old claimants before migration. A Hybrid coordinator uses its own lane
+(`HYBRID_SLOTS` and `HYBRID_CONCURRENCY`, both default 1). Each enabled leaf
+borrows the corresponding fleet and local slot only during its segment.
+Waiting counts against both deadlines. `STOP` skips subsequent segments;
+`WARN` retains failed evidence and allows `ON_FAILURE` handling. Preview
+`until` is a one-based segment number. Attempts store ordered segment results,
+not bodies or credentials. The logical run owns all usage and retries.
+
+`confirmations` on a journey revision is an array of up to three distinct
+workspace targets. Each rule has `target`, `when`, `cooldown` (seconds,
+60–86400) and `maxDepth` (1–3, default 1). Use `ON_SUCCESS`, `ON_FAILURE`,
+`ON_TIMEOUT`, `ON_ASSERTION_FAILED`, `ON_HTTP_STATUS` (include `status`),
+or `ON_RESPONSE_TIME_EXCEEDED` (configure `maxResponseMs` on the probe).
+Graph edits serialize per workspace. Final non-preview outcomes can enqueue
+active monitors through normal admission, at most once per root and target,
+up to six descendants in five minutes. A mismatch does not rewrite the
+parent. Read `related`, `usage` and `attempts` from the run detail route.
+
 | Definition | Registry entry | Scope |
 | --- | --- | --- |
 | v1 `steps` | BROWSER | Existing validation and defaults |

@@ -69,12 +69,24 @@ export async function enqueue(
 	const parsed = MonitorDefinition.safeParse(j.definition);
 	ensure(parsed.success, 400, "Invalid configuration");
 	const d = parsed.data;
-	const tasks = tasksOf(d);
+	if (until && d.version === 2 && d.task.engine === "HYBRID") {
+		ensure(
+			/^[1-9]\d?$/.test(until) && Number(until) <= d.task.segments.length,
+			400,
+			"Unknown segment",
+		);
+		d.task.segments = d.task.segments.slice(0, Number(until));
+	}
+	const tasks =
+		d.version === 2 && d.task.engine === "HYBRID"
+			? d.task.segments.filter((s) => s.enabled).map((s) => s.task)
+			: tasksOf(d);
 	const engine = d.version === 1 ? "BROWSER" : d.task.engine;
 	const steps = browserSteps(d);
 	const browser = tasks.find((t) => t.engine === "BROWSER");
 	ensure(
 		!until ||
+			engine === "HYBRID" ||
 			(engine === "BROWSER" && steps.some((s) => s.id === until && s.enabled)),
 		400,
 		"Unknown step",
@@ -116,7 +128,12 @@ export async function enqueue(
 	const quota = (
 		await c.query("select * from workspace_budget where workspace_id=$1", [w])
 	).rows[0];
-	const estimate = browser ? Math.min(quota.estimate_ms, d.timeoutMs) : 0;
+	const estimate = browser
+		? Math.min(
+				engine === "HYBRID" ? d.timeoutMs : quota.estimate_ms,
+				d.timeoutMs,
+			)
+		: 0;
 	const requests = (kind: "HTTP" | "API") =>
 		(1 + d.retries) *
 		tasks.reduce(
@@ -207,6 +224,7 @@ export async function enqueue(
 	return row;
 }
 export type MonitorJob = Omit<Job, "definition"> & {
+	chainDeadline?: number;
 	definition: MonitorDefinition;
 	credentials: Record<string, string>;
 };
@@ -251,9 +269,17 @@ export async function loadJob(c: Tx, id: string): Promise<MonitorJob> {
 				"Domain changed",
 			);
 	}
+	if (r.chain_deadline)
+		ensure(
+			r.chain_deadline.getTime() > Date.now(),
+			409,
+			"Confirmation expired",
+		);
+	if (r.until_id && d.version === 2 && d.task.engine === "HYBRID")
+		d.task.segments = d.task.segments.slice(0, Number(r.until_id));
 	const tasks = tasksOf(d);
 	const journey = tasks.find((t) => t.engine === "BROWSER")?.journey;
-	if (r.until_id && journey)
+	if (r.until_id && journey && r.engine === "BROWSER")
 		journey.steps = journey.steps.slice(
 			0,
 			journey.steps.findIndex((x) => x.id === r.until_id) + 1,
@@ -301,5 +327,11 @@ export async function loadJob(c: Tx, id: string): Promise<MonitorJob> {
 			`${r.workspace_id}:api:${r.url}`,
 		);
 	}
-	return { ...snap, definition: d, secrets, credentials };
+	return {
+		...snap,
+		definition: d,
+		secrets,
+		credentials,
+		chainDeadline: r.chain_deadline?.getTime(),
+	};
 }

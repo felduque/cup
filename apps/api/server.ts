@@ -60,7 +60,10 @@ async function scoped(c: Tx, req: Request, w: string, role: string) {
 					[id],
 				)
 			).rows;
-			return { run, definition, attempts, artifacts };
+			const related=await list(`select ${runFields} from executions e where e.workspace_id=$1 and
+				(e.parent_id=$2 or e.id=(select parent_id from executions where workspace_id=$1 and id=$2)) order by e.queued_at`);
+			const usage=(await c.query("select * from usage where workspace_id=$1 and run_id=$2",[w,id])).rows[0];
+			return { run, definition, attempts, artifacts,related,usage };
 		}
 		if (area === "artifacts" && id) {
 			ensure(

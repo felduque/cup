@@ -23,7 +23,7 @@ const filters = z.object({
 	page: z.coerce.number().int().min(1).max(100000).default(1),
 });
 export const runFields =
-	"e.id,e.store_id,e.journey_id,e.revision,e.kind,e.status,e.queued_at,e.started_at,e.finished_at,e.duration_ms,e.error,e.step_id,e.message,e.attempts,e.device,e.browser,e.engine";
+	"e.id,e.store_id,e.journey_id,e.revision,e.kind,e.status,e.queued_at,e.started_at,e.finished_at,e.duration_ms,e.error,e.step_id,e.message,e.attempts,e.device,e.browser,e.engine,e.parent_id,e.root_id,e.correlation,e.trigger_reason";
 export async function overview(c: Tx, w: string, query: unknown, role: string) {
 	const f = filters.parse(query);
 	const params = [w, f.days, f.store, f.journey, f.status];
@@ -36,7 +36,7 @@ export async function overview(c: Tx, w: string, query: unknown, role: string) {
     'token',token,'verified',coalesce(${verified},false))) from domains where store_id=s.id),'[]') domains
     from stores s where s.workspace_id=$1 and not archived order by name`);
 	const journeys =
-		await list(`select j.*,v.definition,p.minutes,p.next_at from journeys j join stores s on s.id=j.store_id
+		await list(`select j.*,v.definition,v.confirmations,p.minutes,p.next_at from journeys j join stores s on s.id=j.store_id
     join versions v on v.journey_id=j.id and v.revision=j.revision left join schedules p on p.journey_id=j.id
     where j.workspace_id=$1 and not s.archived order by j.name`);
 	const runs = (

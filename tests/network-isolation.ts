@@ -329,7 +329,7 @@ test("network quotas, lease fencing and scoped credentials stay isolated", async
 	assert.equal(lost.lease_expired, true);
 
 	// --- populated 004 re-admission ---
-	await db.query("delete from migrations where version=4");
+	await db.query("delete from migrations where version>=4");
 	assert.equal(await schemaStatus(), "MIGRATIONS_PENDING");
 	await migrate();
 	assert.equal(await schemaStatus(), "READY");

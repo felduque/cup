@@ -3,6 +3,7 @@ import { z } from "zod";
 import { frequencies } from "../../packages/contracts/index.ts";
 import {
 	MonitorDefinition,
+	Confirmations,
 	browserSteps,
 	tasksOf,
 	networkFrequencies,
@@ -141,6 +142,7 @@ const journey = z.object({
 		.refine((n) => networkFrequencies.includes(n))
 		.nullable(),
 	definition: MonitorDefinition,
+	confirmations: Confirmations.optional(),
 });
 export async function saveJourney(
 	c: Tx,
@@ -157,11 +159,33 @@ export async function saveJourney(
 		400,
 		"Invalid configuration",
 	);
-	ensure(
-		d.version === 1 || d.task.engine !== "HYBRID",
-		400,
-		"Hybrid execution unavailable",
-	);
+	// Serialize graph edits so two concurrent changes cannot introduce a cycle.
+	await c.query("select id from workspaces where id=$1 for update", [w]);
+	const rules =
+		j.confirmations ??
+		(id
+			? (
+					await c.query(
+						`select v.confirmations from journeys j
+		join versions v on v.journey_id=j.id and v.revision=j.revision where j.workspace_id=$1 and j.id=$2`,
+						[w, id],
+					)
+				).rows[0]?.confirmations
+			: undefined) ??
+		[];
+	for (const rule of Confirmations.parse(rules)) {
+		const graph = await c.query(
+			`with recursive reachable(id) as (
+			select id from journeys where workspace_id=$1 and id=$2
+			union
+			select (edge->>'target')::uuid from reachable r join journeys j on j.id=r.id and j.workspace_id=$1
+			join versions v on v.journey_id=j.id and v.revision=j.revision
+			cross join lateral jsonb_array_elements(v.confirmations) edge
+		) select 1 from reachable having count(*)>0 and not coalesce(bool_or(id=$3::uuid),false)`,
+			[w, rule.target, id],
+		);
+		ensure(graph.rowCount, 400, "Invalid confirmation target or cycle");
+	}
 	const s = (
 		await c.query(
 			`select s.url,w.min_minutes from stores s join workspaces w on s.workspace_id=w.id
@@ -229,8 +253,8 @@ export async function saveJourney(
 	).rows[0];
 	ensure(row);
 	await c.query(
-		"insert into versions(journey_id,revision,definition) values($1,$2,$3)",
-		[row.id, row.revision, j.definition],
+		"insert into versions(journey_id,revision,definition,confirmations) values($1,$2,$3,$4)",
+		[row.id, row.revision, j.definition, JSON.stringify(rules)],
 	);
 	if (j.minutes)
 		await c.query(

@@ -123,6 +123,8 @@ const browser = z.strictObject({
 	journey: Definition,
 });
 const segment = z.strictObject({
+	enabled: z.boolean().default(true),
+	timeoutMs: z.int().min(1000).max(120000).optional(),
 	task: z.discriminatedUnion("engine", [http, api, browser]),
 	when: z.enum(["ALWAYS", "ON_SUCCESS", "ON_FAILURE"]).default("ALWAYS"),
 	onFailure: z.enum(["STOP", "WARN"]).default("STOP"),
@@ -134,8 +136,9 @@ const hybrid = z
 	})
 	.refine(
 		(t) =>
-			t.segments[0].when === "ALWAYS" &&
-			new Set(t.segments.map((s) => s.task.engine)).size > 1,
+			t.segments.find((s) => s.enabled)?.when === "ALWAYS" &&
+			new Set(t.segments.filter((s) => s.enabled).map((s) => s.task.engine))
+				.size > 1,
 	);
 
 export const MonitorDefinition = z.discriminatedUnion("version", [
@@ -151,6 +154,30 @@ export const MonitorDefinition = z.discriminatedUnion("version", [
 export type MonitorDefinition = z.infer<typeof MonitorDefinition>;
 export type MonitorTask = Extract<MonitorDefinition, { version: 2 }>["task"];
 export type NetworkTask = Extract<MonitorTask, { engine: "HTTP" | "API" }>;
+export const Confirmations = z
+	.array(
+		z
+			.strictObject({
+				target: z.uuid().transform((id) => id.toLowerCase()),
+				when: z.enum([
+					"ON_SUCCESS",
+					"ON_FAILURE",
+					"ON_TIMEOUT",
+					"ON_ASSERTION_FAILED",
+					"ON_HTTP_STATUS",
+					"ON_RESPONSE_TIME_EXCEEDED",
+				]),
+				status: status.optional(),
+				cooldown: z.int().min(60).max(86400).default(300),
+				maxDepth: z.int().min(1).max(3).default(1),
+			})
+			.refine(
+				(r) => (r.when === "ON_HTTP_STATUS") === (r.status !== undefined),
+			),
+	)
+	.max(3)
+	.refine((rules) => new Set(rules.map((r) => r.target)).size === rules.length);
+export type Confirmation = z.infer<typeof Confirmations>[number];
 export const networkFrequencies = [1, 2, 5, 10, 15, 30, 60, 360, 720, 1440];
 
 export function tasksOf(d: MonitorDefinition) {

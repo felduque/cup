@@ -99,6 +99,7 @@ export async function start(role: WorkerRole) {
 	const lanes = role === "execution" ? [
 		{engine:"HTTP" as const,count:number("HTTP_SLOTS",1,8)},
 		{engine:"API" as const,count:number("API_SLOTS",1,8)},
+		{engine:"HYBRID" as const,count:number("HYBRID_SLOTS",1,8)},
 	] : [];
 	for (const lane of lanes) {
 		worker.capabilities = [...worker.capabilities,lane.engine];

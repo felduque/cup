@@ -8,6 +8,7 @@ import { storage, usage } from "./adapters.ts";
 import type { Result } from "../../packages/contracts/index.ts";
 import type { EngineKind } from "../../packages/contracts/execution.ts";
 import { executeMonitor, type MeasuredResult } from "./execute-monitor.ts";
+import { confirm } from "./confirm.ts";
 import { deliver, record } from "./alerts.ts";
 import { span } from "../../packages/automation-engine/profile.ts";
 
@@ -65,9 +66,16 @@ export async function claim(
 	slot = 0,
 	engine: EngineKind = "BROWSER",
 ): Promise<Claim | undefined> {
-	const offset = { BROWSER:0, HTTP:256, API:512, HYBRID:768 }[engine];
-	const limit = engine === "BROWSER" ? globalLimit :
-		z.coerce.number().int().min(1).max(256).parse(process.env[`${engine}_CONCURRENCY`] ?? 1);
+	const offset = { BROWSER: 0, HTTP: 256, API: 512, HYBRID: 768 }[engine];
+	const limit =
+		engine === "BROWSER"
+			? globalLimit
+			: z.coerce
+					.number()
+					.int()
+					.min(1)
+					.max(256)
+					.parse(process.env[`${engine}_CONCURRENCY`] ?? 1);
 	slot += offset;
 	const started = performance.now();
 	return tx(async (c) => {
@@ -82,7 +90,7 @@ export async function claim(
 		// owners are polling with SKIP LOCKED. Keep the post-lock recheck.
 		const busy = await c.query(
 			`select 1 from executions where status='RUNNING'
-				and owner_id=$1 and owner_slot=$2`,
+				and owner_id=$1 and (owner_slot=$2 or segment_owner_slot=$2)`,
 			[owner, slot],
 		);
 		if (busy.rowCount) return;
@@ -90,28 +98,31 @@ export async function claim(
 		const fleet = (
 			await c.query(
 				`select f.slot from fleet_slots f where f.slot<=$1 and f.slot>$2
-			and not exists(select 1 from executions where status='RUNNING' and fleet_slot=f.slot)
+			and not exists(select 1 from executions where status='RUNNING' and f.slot in (fleet_slot,segment_slot))
 			order by f.slot limit 1 for update skip locked`,
-				[offset+limit,offset],
+				[offset + limit, offset],
 			)
 		).rows[0];
 		if (!fleet) return;
 		// Re-read after locking the slot. A competing transaction may have just committed.
 		const available = await c.query(
 			`select 1 where
-			(select count(*) from executions where status='RUNNING' and engine=$5)<$1 and
+			(select count(*) from executions where status='RUNNING' and $5 in (engine,segment_engine))<$1 and
 			not exists(select 1 from executions where status='RUNNING' and
-				(fleet_slot=$2 or (owner_id=$3 and owner_slot=$4)))`,
-			[limit, fleet.slot, owner, slot,engine],
+				($2 in (fleet_slot,segment_slot) or (owner_id=$3 and $4 in (owner_slot,segment_owner_slot))))`,
+			[limit, fleet.slot, owner, slot, engine],
 		);
 		if (!available.rowCount) return;
 		const tenant = (
-			await c.query(`select w.id from workspaces w
-			where (select count(*) from executions r where r.workspace_id=w.id and r.status='RUNNING' and r.engine=$1)<w.concurrency
+			await c.query(
+				`select w.id from workspaces w
+			where (select count(*) from executions r where r.workspace_id=w.id and r.status='RUNNING' and $1 in (r.engine,r.segment_engine))<w.concurrency
 			and exists(select 1 from executions q join stores s on s.id=q.store_id
 				where q.workspace_id=w.id and q.status='QUEUED' and q.engine=$1 and
-				(select count(*) from executions r where r.store_id=s.id and r.status='RUNNING' and r.engine=$1)<s.slot_limit)
-			order by w.last_claim nulls first,w.id limit 1 for update of w skip locked`,[engine])
+				(select count(*) from executions r where r.store_id=s.id and r.status='RUNNING' and $1 in (r.engine,r.segment_engine))<s.slot_limit)
+			order by w.last_claim nulls first,w.id limit 1 for update of w skip locked`,
+				[engine],
+			)
 		).rows[0];
 		if (!tenant) return;
 		const run = (
@@ -119,13 +130,13 @@ export async function claim(
 				`with candidate as (
       select e.id from executions e join workspaces w on w.id=e.workspace_id join stores s on s.id=e.store_id
       where e.status='QUEUED' and w.id=$1 and e.engine=$5
-      and (select count(*) from executions where status='RUNNING' and engine=$5 and store_id=s.id)<s.slot_limit
-      and (select count(*) from executions where status='RUNNING' and engine=$5 and workspace_id=w.id)<w.concurrency
+      and (select count(*) from executions where status='RUNNING' and $5 in (engine,segment_engine) and store_id=s.id)<s.slot_limit
+      and (select count(*) from executions where status='RUNNING' and $5 in (engine,segment_engine) and workspace_id=w.id)<w.concurrency
       order by e.queued_at-case when kind='SCHEDULED' then interval '0' else interval '1 minute' end,e.id limit 1 for update of e skip locked)
       update executions e set status='RUNNING',started_at=clock_timestamp(),lease_until=clock_timestamp()+interval '45 seconds',
       claim=gen_random_uuid(),owner_id=$2,owner_slot=$3,fleet_slot=$4
       from candidate where e.id=candidate.id returning e.*`,
-				[tenant.id, owner, slot, fleet.slot,engine],
+				[tenant.id, owner, slot, fleet.slot, engine],
 			)
 		).rows[0];
 		if (run) {
@@ -226,9 +237,21 @@ async function persist(
 		bytes,
 		captures: objects.length,
 	});
-	if (meter) await c.query(`update usage set http_requests=http_requests+$2,api_requests=api_requests+$3,
+	if (meter)
+		await c.query(
+			`update usage set http_requests=http_requests+$2,api_requests=api_requests+$3,
 		http_ms=http_ms+$4,api_ms=api_ms+$5,transfer_bytes=transfer_bytes+$6,browser_launches=browser_launches+$7
-		where run_id=$1`,[r.id,meter.http,meter.api,meter.httpMs,meter.apiMs,meter.bytes,meter.launches]);
+		where run_id=$1`,
+			[
+				r.id,
+				meter.http,
+				meter.api,
+				meter.httpMs,
+				meter.apiMs,
+				meter.bytes,
+				meter.launches,
+			],
+		);
 	const accepted = await c.query(
 		`update executions set attempts=$2 where id=$1 and claim=$3 and lease_until>clock_timestamp()`,
 		[r.id, n, r.claim],
@@ -247,6 +270,7 @@ async function persist(
 			],
 		);
 		await record(c, r.id);
+		await confirm(c, r.id, result);
 	}
 	return final;
 }
@@ -305,10 +329,20 @@ export async function perform(r: Claim, onPersistence?: (ms: number) => void) {
 				});
 				prepared();
 				if (!job) return;
-				deadline ||= Date.now() + job.definition.timeoutMs;
+				deadline ||= Math.min(
+					Date.now() + job.definition.timeoutMs,
+					job.chainDeadline ?? Infinity,
+				);
 				job.definition.timeoutMs = Math.max(1000, deadline - Date.now());
 				const start = Date.now();
-				result = await executeMonitor(job,r.id,n,control.signal,deadline);
+				result = await executeMonitor(
+					job,
+					r.id,
+					n,
+					control.signal,
+					deadline,
+					r.claim,
+				);
 				ms = Date.now() - start;
 				if (
 					[
@@ -386,7 +420,11 @@ export async function tick() {
 	await heartbeat();
 	await dispatch();
 	await reconcile();
-	const run = await claim() ?? await claim(worker,0,"HTTP") ?? await claim(worker,0,"API");
+	const run =
+		(await claim()) ??
+		(await claim(worker, 0, "HTTP")) ??
+		(await claim(worker, 0, "API")) ??
+		(await claim(worker, 0, "HYBRID"));
 	if (run) {
 		console.log(
 			JSON.stringify({ event: "execute", worker, execution: run.id }),
