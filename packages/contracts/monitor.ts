@@ -151,6 +151,20 @@ export const MonitorDefinition = z.discriminatedUnion("version", [
 export type MonitorDefinition = z.infer<typeof MonitorDefinition>;
 export type MonitorTask = Extract<MonitorDefinition, { version: 2 }>["task"];
 export type NetworkTask = Extract<MonitorTask, { engine: "HTTP" | "API" }>;
+export const networkFrequencies = [1, 2, 5, 10, 15, 30, 60, 360, 720, 1440];
+
+export function tasksOf(d: MonitorDefinition) {
+	if (d.version === 1) return [{ engine: "BROWSER" as const, journey: d }];
+	return d.task.engine === "HYBRID"
+		? d.task.segments.map((s) => s.task)
+		: [d.task];
+}
+
+export function browserSteps(d: MonitorDefinition) {
+	return tasksOf(d).flatMap((t) =>
+		t.engine === "BROWSER" ? t.journey.steps : [],
+	);
+}
 
 export function resolveEngine<T>(
 	definition: MonitorDefinition,

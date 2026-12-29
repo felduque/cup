@@ -40,3 +40,28 @@ concurrency off. No external traffic, purchases, messages, push or merge.
 Updated Docker build, real container matrix, 60-minute soak, million-run
 growth, staging profile, real infrastructure prices and native review remain
 open until evidenced. Do not substitute local smoke tests for these gates.
+
+## Functional closure traceability (baseline `f90e045`)
+
+Rows name the integration point and required proof. A test target is not
+evidence until a result is recorded. `COMPLETED` refers only to that row.
+
+| Stage / requirement | Implementation and files | Tests | Status | Acceptance evidence |
+| --- | --- | --- | --- | --- |
+| C1 Schema compatibility | `packages/database/schema.ts`, `migrate.ts` | `tests/schema.ts` | COMPLETED | 003 admission and repair verified in 57fc68b |
+| C1 HTTP/API creation, editing, pause, immutable history | `apps/api/catalog.ts`, `packages/contracts/monitor.ts` | `tests/multi-engine.ts`, E2E-01/02/12 | PARTIAL | Real API save, pause, revision and readback passed; UI pending |
+| C1 Manual and scheduled runs, retries, leases, cancellation | `packages/database/queue.ts`, `apps/worker/{scheduler,loop,runtime}.ts` | `tests/multi-engine.ts`, E2E-01/02/10 | PARTIAL | Manual and scheduled network runs passed with a held Browser slot and zero Browser budget, no Playwright import |
+| C1 Secrets, scope, network restrictions | `packages/automation-engine/{network,egress}.ts`, `packages/database/queue.ts` | E2E-09, `tests/network-engine.ts` | PARTIAL | Destination checks, not credential lifecycle |
+| C1 Browser compatibility | `apps/worker/adapters.ts` | E2E-03/11 | PARTIAL | Legacy E2E before integration |
+| C2 Hybrid orchestration, segment state and results | `packages/contracts/monitor.ts`, `apps/worker/loop.ts` | E2E-04 | PARTIAL | Definition only |
+| C2 Conditional execution, limits, replay and correlation | `apps/worker/loop.ts`, `packages/database/queue.ts` | E2E-05/06 | PENDING | — |
+| C3 Per-engine reservations and usage | `apps/worker/adapters.ts`, `packages/database/queue.ts` | E2E-08/10 | PENDING | — |
+| C3 FinOps mixed scenarios | `infra/scripts/engine-costs.mjs` | `tests/engine-costs.test.mjs` | COMPLETED | 006ca74, modeled not measured |
+| C3 Incidents, recovery, notifications | `apps/worker/{incidents,alerts}.ts` | E2E-06/07 | PARTIAL | Existing Browser lifecycle only |
+| C4 Four visual builders, previews, activation, editing | `apps/web/app/console` | E2E-01–05/11/12 | PARTIAL | Browser only |
+| C4 Filters, coverage, dashboard and timeline | `apps/api/monitoring.ts`, `apps/web/app/console` | E2E-06/08/12 | PENDING | — |
+| C5 Fixtures | `tests/store.ts` | `tests/monitor-fixtures.test.ts` | COMPLETED | 67e1aca, 9 passed |
+| C5 Integrated E2E, regression, lightweight benchmark | `tests/`, `docs/testing/` | E2E-01–12, four-engine comparison | PENDING | Prior 159 tests are the baseline |
+| C6 Documentation and independent review | `docs/planning/mvp-01-1c-acceptance.md` | Final suite and review | PENDING | — |
+| C6 Native review of previous slices | Review integration | Native receipt | BLOCKED | Prior STATUS failure and missing agents |
+| C6 Infrastructure | `compose.yaml`, `tests/runtime-growth.ts` | Cold build, matrix, 60 min, 500k, 1M | DEFERRED_INFRASTRUCTURE | Recheck local prerequisites before launch |

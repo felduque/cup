@@ -1,6 +1,6 @@
 import { db, type Tx } from "./index.ts";
 
-export const requiredVersions = [1, 2, 3] as const;
+export const requiredVersions = [1, 2, 3, 4] as const;
 
 // Check the ledger and the runtime dependencies in the same snapshot.
 // Never expose database errors, relation names or connection strings to callers.
@@ -11,6 +11,10 @@ export async function schemaStatus(connection: Tx | typeof db = db) {
 				to_regclass('workspace_budget') is not null
 				and to_regclass('workers') is not null
 				and to_regclass('executions') is not null
+				and exists (select from pg_attribute where attrelid=to_regclass('executions')
+					and attname='engine' and not attisdropped)
+				and exists (select from pg_attribute where attrelid=to_regclass('usage')
+					and attname='api_requests' and not attisdropped)
 				and to_regclass('occurrences') is not null
 				and to_regclass('dashboard_step_drift') is not null
 				and exists (select from pg_attribute

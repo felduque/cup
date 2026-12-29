@@ -31,7 +31,7 @@ for (const route of [
 		"POST incidents/{id}/ack",
 		"POST channels kind,target,token",
 		"POST channels/{id}/test",
-		"POST secrets name,value",
+		"POST secrets name,value,storeId",
 	].map((s) => s.replace(" ", " api/w/{workspace}/")),
 ]) {
 	const [method, path, fields] = route.split(" ");

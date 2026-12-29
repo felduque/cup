@@ -11,7 +11,13 @@ test("schema admission fails closed until controlled migration succeeds", async 
 	const { schemaStatus } = await import("../packages/database/schema.ts");
 	assert.equal(await schemaStatus(), "READY");
 	await db.query("create table sentinel as select 42 as value");
+	await db.query("delete from migrations where version=4");
+	assert.equal(await schemaStatus(), "MIGRATIONS_PENDING");
+	await migrate();
+	assert.equal(await schemaStatus(), "READY");
 	await db.query("delete from migrations where version=3");
+	assert.equal(await schemaStatus(), "SCHEMA_INCOMPATIBLE");
+	await db.query("delete from migrations where version=4");
 	assert.equal(await schemaStatus(), "MIGRATIONS_PENDING");
 	for (const path of ["/ready", "/api/me"]) {
 		const response = await fetch(origin + path);

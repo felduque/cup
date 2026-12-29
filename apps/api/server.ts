@@ -17,7 +17,7 @@ import { get } from "../../packages/database/storage.ts";
 import { name, saveJourney, saveStore, stopStore, verify } from "./catalog.ts";
 import { overview, runFields } from "./overview.ts";
 import { saveChannel } from "./channels.ts";
-import { frequencies } from "../../packages/contracts/index.ts";
+import { networkFrequencies } from "../../packages/contracts/monitor.ts";
 import { openapi } from "./spec.ts";
 
 const date = z.iso.datetime({ offset: true }).nullable();
@@ -26,7 +26,7 @@ const settings = z.object({
 	failures: z.int().min(1).max(10),
 	recoveries: z.int().min(1).max(10),
 	concurrency: z.int().min(1).max(4),
-	minMinutes: z.int().refine((v) => frequencies.includes(v)),
+	minMinutes: z.int().refine((v) => networkFrequencies.includes(v)),
 	muteUntil: date,
 	maintenanceStart: date,
 	maintenanceEnd: date,
@@ -186,6 +186,7 @@ async function scoped(c: Tx, req: Request, w: string, role: string) {
 		const s = z
 			.object({
 				name,
+				storeId: z.uuid().optional(),
 				value: z
 					.string()
 					.min(1)
@@ -193,10 +194,18 @@ async function scoped(c: Tx, req: Request, w: string, role: string) {
 					.refine((v) => !/(?:\d[ -]?){13,19}/.test(v)),
 			})
 			.parse(body);
+		let destination: string | null = null;
+		if (s.storeId) {
+			const store = (await c.query(`select s.url from stores s join domains d on d.store_id=s.id and d.origin=s.url
+				where s.workspace_id=$1 and s.id=$2 and not s.archived and d.kind='interaction'
+				and d.verified_at>now()-interval '30 days'`,[w,s.storeId])).rows[0];
+			ensure(store?.url.startsWith("https:") && /^[\x21-\x7e]+$/.test(s.value),400,"Verified HTTPS store required");
+			destination = store.url;
+		}
 		return (
 			await c.query(
-				"insert into secrets(workspace_id,name,value) values($1,$2,$3) returning id",
-				[w, s.name, seal(s.value, `${w}:secret`)],
+				"insert into secrets(workspace_id,name,value,origin) values($1,$2,$3,$4) returning id",
+				[w, s.name, seal(s.value, destination ? `${w}:api:${destination}` : `${w}:secret`),destination],
 			)
 		).rows[0];
 	}
