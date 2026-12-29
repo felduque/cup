@@ -20,8 +20,10 @@
 		"typecheck": "tsc --noEmit",
 		"test": "tsx --test tests/*.test.ts",
 		"integration": "tsx --test --test-concurrency=1 tests/schema.ts tests/network-engine.ts tests/multi-engine.ts tests/network-runtime.ts tests/network-isolation.ts tests/hybrid.ts tests/hybrid-safety.ts tests/engine-accounting.ts tests/accounting-browser.ts tests/accounting-concurrency.ts tests/accounting-filter.ts tests/accounting-incidents.ts tests/auth.ts tests/integration.ts tests/background.ts tests/legacy-dispatch.ts tests/execution.ts tests/monitoring.ts tests/execution-resilience.ts tests/execution-lag.ts tests/execution-quota.ts",
-		"e2e": "tsx --test --test-concurrency=1 tests/e2e.ts tests/monitor-console.ts",
-		"bench": "tsx tests/bench.ts"
+		"e2e": "tsx --test --test-concurrency=1 tests/e2e.ts tests/monitor-console.ts tests/engine-e2e.ts",
+		"bench": "tsx tests/bench.ts",
+		"test:tls": "tsx --test tests/network-tls.ts",
+		"bench:engines": "tsx --test tests/engine-benchmark.ts"
 	},
 	"dependencies": {
 		"@aws-sdk/client-s3": "3.1195.0",

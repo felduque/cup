@@ -76,6 +76,7 @@ export async function storefront(port = 4319) {
 		token: "",
 		recovered: false,
 		flakyRequests: 0,
+		responseBytes: 0,
 	};
 	const timers = new Set<ReturnType<typeof setTimeout>>();
 	const sleep = (ms: number) =>
@@ -87,6 +88,12 @@ export async function storefront(port = 4319) {
 			timers.add(timer);
 		});
 	const server = createServer(async (req, res) => {
+		// Measure fixture HTTP responses including headers, not client requests.
+		const socket = req.socket;
+		const before = socket.bytesWritten;
+		res.once("finish", () => {
+			state.responseBytes += socket.bytesWritten - before;
+		});
 		const path = req.url;
 		res.setHeader("Cache-Control", "no-store");
 		if (path === "/.well-known/crp.txt") {
@@ -182,7 +189,8 @@ export async function storefront(port = 4319) {
 	server.listen(port, "127.0.0.1");
 	await once(server, "listening");
 	const address = server.address();
-	const listening = typeof address === "object" && address ? address.port : port;
+	const listening =
+		typeof address === "object" && address ? address.port : port;
 	return Object.assign(state, {
 		url: `http://127.0.0.1:${listening}`,
 		close: () => {
