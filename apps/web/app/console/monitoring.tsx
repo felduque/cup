@@ -292,6 +292,26 @@ export function OperationalPanels() {
         </Card>
         <ConsumptionCard data={overview.consumption} />
       </div>
+      <Card title={t("monitor.balance")}>
+        <div className="split-grid">
+          {(["HTTP","API"] as const).map(engine=>{
+            const balance=overview.consumption.network[engine];
+            return <div key={engine}><strong>{engine}</strong>
+              <p>{t("monitor.used")}: {formatNumber(balance.used,tag)} / {formatNumber(balance.limit,tag)}</p>
+              <p>{t("monitor.reserved")}: {balance.reserved} · {t("monitor.available")}: {balance.available}</p>
+            </div>;
+          })}
+        </div>
+      </Card>
+      <Card title={t("monitor.engine")}>
+        <div className="table-wrap"><table>
+          <thead><tr>{[t("monitor.engine"),t("nav.runs"),"P95","HTTP","API",t("monitor.launches"),t("monitor.transfer")].map(head=><th key={head} scope="col">{head}</th>)}</tr></thead>
+          <tbody>{dimensions.engines.map(group=><tr key={group.engine}>
+            <th scope="row">{group.engine}</th><td>{group.runs}</td><td>{formatDuration(group.p95_ms)}</td>
+            <td>{group.http_requests}</td><td>{group.api_requests}</td><td>{group.browser_launches}</td><td>{formatBytes(group.transfer_bytes)}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </Card>
       <Card title={t("monitoring.dimensions")}>
         <GroupTable rows={dimensions.journeys} />
         <details className="data-table">

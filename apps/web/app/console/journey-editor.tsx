@@ -2,6 +2,9 @@
 
 import {useEffect, useState, type FormEvent} from "react";
 import {saveJourney} from "../lib/api";
+import {type Confirmation,monitor} from "../lib/monitor-editor";
+import {JourneyCreateView} from "./journeys";
+import {Rules} from "./monitor-builder";
 import {
   ACTIONS,
   addStep,
@@ -51,7 +54,8 @@ function numberField(value: string, fallback: number): number {
 export function JourneyEditorView({journeyId}: {journeyId: string}) {
   const {t, overview, canWrite, workspaceId, refreshData, dataState, dataError} = useApp();
   const journey = overview?.journeys.find((item) => item.id === journeyId);
-  const secrets = overview?.secrets ?? [];
+  const secrets = overview?.secrets.filter(s=>!s.origin) ?? [];
+  const [rules,setRules]=useState<Confirmation[]>([]);
 
   const [initializedKey, setInitializedKey] = useState<string | null>(null);
   const [draft, setDraft] = useState<EditorDefinition | null>(null);
@@ -75,6 +79,7 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
     const report = validateDefinition(journey.definition);
     setParseIssues(report.valid ? [] : report.issues);
     setDraft(loaded);
+    setRules(journey.confirmations??[]);
     setName(journey.name);
     setDescription(journey.description ?? "");
     setActive(journey.active);
@@ -86,6 +91,7 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
         active: journey.active,
         minutes: journey.minutes === null ? "" : String(journey.minutes),
         draft: loaded,
+        rules:journey.confirmations??[],
       }),
     );
     setInitializedKey(key);
@@ -97,6 +103,7 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
     }
   }, [secrets, addSecret]);
 
+  if(journey&&monitor(journey.definition))return <JourneyCreateView key={`${journey.id}:${journey.revision}`} editing={journey}/>;
   if (!journey) {
     if (dataState === "loading" || dataState === "idle") {
       return <LoadingState label={t("common.loading")} rows={4} />;
@@ -139,7 +146,7 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
   }
 
   const report = validateDefinition(draft);
-  const currentSnapshot = JSON.stringify({name, description, active, minutes, draft});
+  const currentSnapshot = JSON.stringify({name, description, active, minutes, draft,rules});
   const dirty = currentSnapshot !== baseline;
   const activeDraft = draft;
   const activeJourney = journey;
@@ -211,6 +218,7 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
         active,
         minutes: minutes === "" ? null : Number(minutes),
         definition: checked.definition,
+        confirmations:rules,
       });
       setSavedNotice(t("journeys.savedDetail", {revision: activeJourney.revision + 1}));
       refreshData();
@@ -404,6 +412,7 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
             </div>
           </Card>
 
+          <Rules id={journey.id} rules={rules} change={setRules}/>
           <Card
             title={t("journeys.editorSteps")}
             description={t("journeys.addStepHint")}

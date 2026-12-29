@@ -11,6 +11,8 @@ import {
   type RunDetail,
 } from "../lib/api";
 import {toEditorDefinition} from "../lib/editor";
+import {monitor} from "../lib/monitor-editor";
+import {MonitorSummary} from "./journeys";
 import {formatBytes, formatDateTime, formatDuration, formatNumber} from "../lib/format";
 import {
   Badge,
@@ -150,7 +152,8 @@ export function RunDetailView({runId}: {runId: string}) {
 
   const journey = overview?.journeys.find((item) => item.id === detail?.run.journey_id);
   const store = overview?.stores.find((item) => item.id === detail?.run.store_id);
-  const definition = detail ? toEditorDefinition(detail.definition) : null;
+  const v2=monitor(detail?.definition);
+  const definition = detail ? toEditorDefinition(v2?.task.engine==="BROWSER"?v2.task.journey:detail.definition) : null;
   const stepById = new Map(
     (definition?.steps ?? []).map((step) => [step.id, describeStep(step, t)]),
   );
@@ -225,7 +228,7 @@ export function RunDetailView({runId}: {runId: string}) {
         <StatusBadge status={run.status} label={statusLabel(run.status, t)} />
         <KindBadge kind={run.kind} t={t} />
         <Badge tone="neutral">{t("journeys.revision", {revision: run.revision})}</Badge>
-        <Badge tone="neutral">{run.device}</Badge>
+        <Badge tone="neutral">{run.engine} · {run.device}</Badge>
         {isRunActive(run.status) && canWrite ? (
           <button
             type="button"
@@ -304,7 +307,7 @@ export function RunDetailView({runId}: {runId: string}) {
           </dl>
         </Card>
         <Card title={t("runs.snapshot")} description={t("runs.definitionVersion", {revision: run.revision})}>
-          {definition ? (
+          {v2&&!definition?<MonitorSummary draft={v2}/>:definition ? (
             <ol className="step-preview compact">
               {definition.steps.map((step, index) => (
                 <li key={step.id} className={step.enabled ? "" : "is-disabled"}>
@@ -319,6 +322,12 @@ export function RunDetailView({runId}: {runId: string}) {
         </Card>
       </div>
 
+      {detail.usage&&<Card title={t("monitoring.consumption")}>
+        <p>HTTP: {detail.usage.http_requests} · API: {detail.usage.api_requests} · {t("monitor.launches")}: {detail.usage.browser_launches} · Browser: {formatDuration(detail.usage.browser_ms)} · {t("monitor.transfer")}: {formatBytes(Number(detail.usage.transfer_bytes))}</p>
+      </Card>}
+      {detail.related?.length>0&&<Card title={t("monitor.related")}>
+        {detail.related.map(other=><p key={other.id}><a className="link" href={`#/runs/${other.id}`}>{other.engine} · {statusLabel(other.status,t)}</a> · {other.trigger_reason??run.trigger_reason} · {other.correlation??run.correlation}</p>)}
+      </Card>}
       <Card
         title={t("runs.steps")}
         actions={
@@ -423,13 +432,16 @@ function AttemptCard({
             <tbody>
               {attempt.steps.map((step) => (
                 <tr key={`${attempt.number}-${step.id}`}>
-                  <td>{stepName(step.id)}</td>
+                  <td>{step.engine?`${step.id} · ${step.engine}`:stepName(step.id)}
+                    {step.steps?.length?<ol className="step-preview">{step.steps.map(child=><li key={child.id}>{child.id} · {stepOutcomeLabel(child.status,t)} · {formatDuration(child.durationMs)}</li>)}</ol>:null}
+                  </td>
                   <td>
                     <StatusBadge
                       status={step.status}
                       label={stepOutcomeLabel(step.status, t)}
                     />
                     {step.error ? <span className="row-sub">{step.error}</span> : null}
+                    {step.reason&&<span className="row-sub">{step.warning?"⚠ ":""}{step.reason}</span>}
                   </td>
                   <td>{formatDuration(step.durationMs)}</td>
                   <td>{step.http ?? "—"}</td>

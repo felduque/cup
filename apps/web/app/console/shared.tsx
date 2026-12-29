@@ -13,6 +13,7 @@ import {
 } from "../lib/format";
 import {Badge, EmptyState, Icon, Stat, StatusBadge, statusTone} from "../lib/ui";
 import {statusLabel, useApp} from "./context";
+import {engines} from "../lib/monitor-editor";
 
 const STATUS_OPTIONS = [
   "",
@@ -92,6 +93,13 @@ export function FilterBar() {
           ))}
         </select>
       </div>
+      <div className="filter-field">
+        <label htmlFor="filter-engine">{t("monitor.engine")}</label>
+        <select id="filter-engine" value={filters.engine??""} onChange={e=>setFilters({engine:e.target.value})}>
+          <option value="">{t("common.all")}</option>
+          {engines.map(engine=><option key={engine}>{engine}</option>)}
+        </select>
+      </div>
       <div className="filter-actions">
         <button type="button" className="btn btn-ghost btn-small" onClick={resetFilters}>
           <Icon name="x" />
@@ -159,7 +167,7 @@ export function RunTable({runs, compact = false}: {runs: Run[]; compact?: boolea
                 <a className="row-link" href={`#/runs/${encodeURIComponent(run.id)}`}>
                   {journeyName(run.journey_id, t, journeys)}
                 </a>
-                <span className="row-sub">{t("journeys.revision", {revision: run.revision})}</span>
+                <span className="row-sub">{run.engine} · {t("journeys.revision", {revision: run.revision})}</span>
               </td>
               {compact ? null : <td>{storeName(run.store_id, t, stores)}</td>}
               <td className="nowrap">{formatDateTime(run.queued_at, tag)}</td>
