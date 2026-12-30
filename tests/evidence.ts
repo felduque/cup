@@ -220,4 +220,29 @@ test("capture governance from admission to retention", {
 		assert.deepEqual(await files(), []);
 		assert.equal((await h.db.query("select * from artifacts")).rowCount, 0);
 	});
+	for (const engine of ["BROWSER", "HYBRID"] as const) {
+		await t.test(
+			`derived confirmation cannot relax ${engine} leaf veto`,
+			async () => {
+				const target = await save(v2([shot], true));
+				const browser = leaf(v1([shot], false));
+				const task =
+					engine === "BROWSER"
+						? browser
+						: {
+								engine,
+								segments: [
+									{ task: { engine: "HTTP", path: "/monitor/ok" } },
+									{ task: browser },
+								],
+							};
+				const parent = await save({ version: 2, evidence: true, task }, [
+					{ when: "ON_SUCCESS", target },
+				]);
+				await run(parent, "PASSED", 0, engine);
+				const child = await run(target, "PASSED", 0, "BROWSER", true);
+				assert.equal(child.run.kind, "DERIVED");
+			},
+		);
+	}
 });

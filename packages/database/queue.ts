@@ -262,7 +262,11 @@ export async function loadJob(c: Tx, id: string): Promise<MonitorJob> {
 				where e.workspace_id=$1 and e.id=$2`, [r.workspace_id,parent]
 			)).rows[0];
 			const source = MonitorDefinition.safeParse(ancestor?.definition);
-			if (!source.success || !source.data.evidence) {
+			// A confirmation belongs to the entire revision, not one specific
+			// segment. Any embedded Browser veto therefore travels with it.
+			if (!source.success || !source.data.evidence || tasksOf(source.data).some(
+				(task) => task.engine === "BROWSER" && !task.journey.evidence,
+			)) {
 				d.evidence = false;
 				break;
 			}

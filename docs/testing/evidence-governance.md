@@ -27,7 +27,9 @@ encoded size is not known in advance.
 
 The effective permission intersects platform policy, workspace capacity,
 the originating and intermediate confirmation revisions, current monitor,
-and Browser leaf. A missing confirmation ancestor denies capture. Explicit
+and Browser leaf. A missing confirmation ancestor denies capture. Because
+the trigger is revision-wide, any Browser leaf veto in an ancestor also
+denies capture in descendants, even if the segment was skipped. Explicit
 steps cannot override a veto. Each attempt and preview goes through the
 same path. v1 still defaults to enabled, v2 defaults to disabled. An
 explicit v1 `false` now also vetoes explicit steps. Existing versions and
