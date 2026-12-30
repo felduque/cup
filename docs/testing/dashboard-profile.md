@@ -3,8 +3,9 @@
 The 30-day owner dashboard spends most of its wall time in
 `usage-dimensions` (20.35% at 500k), `queue-time` (17.63%),
 `availability` (17.40%), `usage-budget` (12.89%) and `coverage`
-(12.84%). All 19 SQL statements still scan source `executions`, `usage`,
-`dashboard_steps` and `occurrences`; no aggregate is materialized.
+(12.84%). The profile includes 19 SQL statements. The dominant aggregates
+still read raw execution, usage and occurrence records; not every metadata
+lookup scans those tables.
 Exact percentiles cost about 14.3% of `usage-dimensions` P50 and 16.5%
 of its P95 at 500k, and 17.8% of `lag-percentiles` P95. Exact
 percentiles in `availability` and `queue-time` are small relative to
@@ -49,15 +50,13 @@ covers 10k, 50k, 100k and 500k. No production code or schema changed.
 
 ### Reproduce
 
-Detached worktree:
-`/private/var/folders/vp/0dhnc3657tn7thq2jqdly2wh0000gn/T/opencode/c6.O0N2sU/pg`
+Use a disposable archive with the frozen dependencies installed. Keep
+the fixture, SMTP and API ports free to reproduce without any changes.
 
-Scratch copy (created with `mktemp -d`, kept for inspection, not deleted):
-`/private/var/folders/vp/0dhnc3657tn7thq2jqdly2wh0000gn/T/opencode/dashboard-profile.e2UPgP`
-
-In the scratch copy only, `tests/support.ts` remapped SMTP `4321 -> 4421`,
+For the reported run only, to avoid concurrent fixture conflicts, a
+scratch copy of `tests/support.ts` remapped SMTP `4321 -> 4421`,
 API `4320 -> 4420`, and omitted the storefront fixture listener (growth
-reads do not use it). Run from the scratch directory:
+reads do not use it). This is optional. Run from the archive:
 
 ```sh
 CUP_GROWTH=isolated CRP_TEST_PG_PORT=55491 CUP_PROFILE=1 node_modules/.bin/tsx --test tests/runtime-growth.ts
