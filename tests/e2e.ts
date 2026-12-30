@@ -19,6 +19,21 @@ test("visual checkout monitor, incident and automatic recovery", {
 		await page.goto(`${h.origin}/#/${route}`);
 	};
 	const field = (label: string) => page.getByLabel(label, { exact: true });
+	const capture = async (name: string) => {
+		await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+		assert.ok(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+			`${name} overflows`,
+		);
+		if (process.env.CRP_SCREENSHOTS)
+			await page.screenshot({
+				animations: "disabled",
+				path: `${process.env.CRP_SCREENSHOTS}/${name}.png`,
+				fullPage: true,
+			});
+	};
 	const click = (name: string) =>
 		page.getByRole("button", { name, exact: true }).first().click();
 	const link = (name: string) =>
@@ -70,9 +85,12 @@ test("visual checkout monitor, incident and automatic recovery", {
 		assert.equal(await field("Access token").inputValue(), "");
 		await field("Channel type").selectOption("SMTP");
 		assert.equal(await field("Destination email").inputValue(), "");
+		await capture("notification-settings");
 		await field("Destination email").fill("alerts@example.test");
 		await save("Add channel", /\/channels$/);
 		await visit("journeys");
+		await page.getByText("No journeys yet", { exact: true }).first().waitFor();
+		await capture("empty-journeys");
 		await link("New journey");
 		await field("Journey name").fill("Purchase path");
 		await field("Run schedule").selectOption("5");
@@ -103,8 +121,10 @@ test("visual checkout monitor, incident and automatic recovery", {
 			.getByRole("img", { name: /Evidence:/ })
 			.first()
 			.waitFor();
+		await capture("run-detail");
 		await visit(`incidents/${incident.id}`);
 		await page.getByText("Timeline", { exact: true }).waitFor();
+		await capture("incident-detail");
 		await visit("dashboard");
 		await page.reload();
 		await page

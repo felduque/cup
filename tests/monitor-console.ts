@@ -41,8 +41,16 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 		return result.json();
 	}
 	const screenshot = async (name: string) => {
+		await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+		assert.ok(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= window.innerWidth,
+			),
+			`${name} overflows`,
+		);
 		if (process.env.CRP_SCREENSHOTS)
 			await page.screenshot({
+				animations: "disabled",
 				path: `${process.env.CRP_SCREENSHOTS}/${name}.png`,
 				fullPage: true,
 			});
@@ -126,7 +134,17 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 			});
 		}
 		await create("HTTP", "Storefront");
+		await field("Request path").fill("//invalid.test");
+		await page
+			.getByText(
+				"Check the highlighted fields, response rules and segment order.",
+				{ exact: true },
+			)
+			.first()
+			.waitFor();
+		await screenshot("http-validation");
 		await field("Request path").fill("/monitor/ok");
+		await screenshot("http-editor");
 		const http = await commit();
 		assert.equal((await run()).engine, "HTTP");
 		await create("API", "Product");
@@ -147,6 +165,7 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 			await field("Comparison").last().selectOption(op);
 			await field("Expected value").last().fill(value);
 		}
+		await screenshot("api-editor");
 		const api = await commit();
 		const saved = (
 			await h.db.query(
@@ -160,6 +179,7 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 		);
 		assert.equal((await run()).engine, "API");
 		await create("BROWSER", "Cart");
+		await screenshot("new-monitor");
 		const cart = await commit();
 		for (const step of steps.slice(1)) {
 			assert.ok(step.locator);
@@ -173,6 +193,7 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 					.last()
 					.fill(step.locator.name);
 		}
+		await screenshot("browser-editor");
 		await save("Save revision", /\/journeys\/[\w-]+$/);
 		await visit(`journeys/${cart}`);
 		assert.equal((await run()).engine, "BROWSER");
@@ -186,6 +207,13 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 		await field("Comparison").last().selectOption("gt");
 		await click("Add segment · BROWSER");
 		await field("Copy Browser steps from this store").selectOption(cart);
+		const evidence = page.getByRole("checkbox", {
+			name: "Evidence",
+			exact: true,
+		});
+		assert.equal(await evidence.isChecked(), false);
+		await evidence.check();
+		await evidence.uncheck();
 		await page.evaluate(() => window.scrollTo(0, 0));
 		await screenshot("hybrid-editor");
 		const hybrid = await commit();
@@ -211,6 +239,7 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 		await click("Add confirmation");
 		await field("Target journey").selectOption(api);
 		await field("Run when").selectOption("ON_FAILURE");
+		await screenshot("conditional-editor");
 		await save("Save revision", /\/journeys\/[\w-]+$/);
 		const failure = await run("FAILED");
 		assert.equal(failure.revision, 2);
@@ -223,6 +252,13 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 			(await finish(children.rows[0].id)).correlation,
 			"ENGINE_DISCREPANCY",
 		);
+		await visit("runs");
+		await page
+			.getByRole("heading", { name: "Runs", exact: true })
+			.first()
+			.waitFor();
+		await page.locator(`a.row-link[href="#/runs/${checkout.id}"]`).waitFor();
+		await screenshot("run-history");
 		await visit("dashboard");
 		const filtered = page.waitForResponse(
 			(r) => r.url().includes("overview?") && r.url().includes("engine=HYBRID"),
