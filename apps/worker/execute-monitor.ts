@@ -155,6 +155,7 @@ export async function executeMonitor(
 						...payload,
 						definition: {
 							...task.journey,
+							evidence: definition.evidence && task.journey.evidence,
 							timeoutMs: Math.min(
 								task.journey.timeoutMs,
 								Math.max(1000, deadline - Date.now()),

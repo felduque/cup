@@ -31,6 +31,7 @@ test("engine budgets reconcile once and confirmations annotate the primary incid
 		(
 			await api.post(`${path}/journeys`, {
 				...journeyInput,
+				name: "Authorization: Bearer test-canary",
 				storeId,
 				minutes: null,
 				definition: { version: 2, task },
@@ -109,6 +110,11 @@ test("engine budgets reconcile once and confirmations annotate the primary incid
 	);
 	assert.equal(timeline.events[1].run_id, child.run.id);
 	assert.equal(failed.deliveries.length, 3);
+	for (const { body } of (await h.db.query("select body from deliveries"))
+		.rows) {
+		assert.doesNotMatch(body, /Authorization|test-canary|\/artifacts\//);
+		assert.match(body, /#runs\//);
+	}
 	assert.equal(failed.metrics.coverage, null);
 	assert.equal((await overview("?engine=HTTP")).runs.length, 1);
 	await h.db.query("update workspaces set http_limit=3 where id=$1", [w]);

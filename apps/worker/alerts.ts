@@ -99,8 +99,10 @@ export async function record(c: Tx, id: string) {
 	}
 	if (!kind || r.muted) return;
 	const body = [
-		`${kind} · ${r.store} / ${r.journey}`,
-		`${r.error} · ${r.step_id ?? "monitor"}`,
+		// Names and step identifiers are user input. Keep them behind the
+		// authenticated run link, out of every notification transport.
+		`${kind} · ${r.engine}`,
+		r.error ?? "Monitor",
 		new Date().toISOString(),
 		`Duration: ${Math.round(duration / 1000)}s`,
 		incident ? `${origin}/#incidents/${incident}` : "",

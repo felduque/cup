@@ -238,13 +238,38 @@ export type MonitorJob = Omit<Job, "definition"> & {
 export async function loadJob(c: Tx, id: string): Promise<MonitorJob> {
 	const r = (
 		await c.query(
-			`select e.*,v.definition,s.url,s.environment,s.active,s.archived
+			`select e.*,v.definition,s.url,s.environment,s.active,s.archived,
+    case when e.engine in ('BROWSER','HYBRID') then
+      w.max_bytes > coalesce((select sum(a.bytes) from artifacts a
+        join executions x on x.id=a.run_id where x.workspace_id=e.workspace_id),0)
+    else false end as storage_enabled
     from executions e join versions v on e.journey_id=v.journey_id and e.revision=v.revision
+    join workspaces w on w.id=e.workspace_id
     join stores s on s.id=e.store_id where e.id=$1`,
 			[id],
 		)
 	).rows[0];
 	const d = MonitorDefinition.parse(r.definition);
+	// Change only the parsed execution copy, never a stored revision. Each
+	// confirmation inherits the strictest veto in its bounded ancestry.
+	d.evidence &&= r.storage_enabled;
+	if (d.evidence && r.kind === "DERIVED") {
+		let parent = r.parent_id;
+		for (let depth = 0; depth < r.depth && depth < 3; depth++) {
+			const ancestor = (await c.query(
+				`select e.parent_id,v.definition from executions e join versions v
+				on v.journey_id=e.journey_id and v.revision=e.revision
+				where e.workspace_id=$1 and e.id=$2`, [r.workspace_id,parent]
+			)).rows[0];
+			const source = MonitorDefinition.safeParse(ancestor?.definition);
+			if (!source.success || !source.data.evidence) {
+				d.evidence = false;
+				break;
+			}
+			parent = ancestor.parent_id;
+		}
+		if (parent || !r.depth) d.evidence = false;
+	}
 	ensure(
 		r.engine === (d.version === 1 ? "BROWSER" : d.task.engine),
 		409,

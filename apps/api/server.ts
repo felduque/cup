@@ -31,6 +31,13 @@ const settings = z.object({
 	maintenanceStart: date,
 	maintenanceEnd: date,
 });
+// Run history is a read-only projection. Retain the shape expected by
+// historical step renderers without disclosing a usable credential ID.
+function historyDefinition(definition: unknown) {
+	return JSON.parse(JSON.stringify(definition, (key, value) =>
+		key === "secretId" ? "00000000-0000-0000-0000-000000000000" : value,
+	));
+}
 async function scoped(c: Tx, req: Request, w: string, role: string) {
 	const [, area, raw, action, extra] = req.path.split("/");
 	ensure(extra === undefined);
@@ -63,7 +70,7 @@ async function scoped(c: Tx, req: Request, w: string, role: string) {
 			const related=await list(`select ${runFields} from executions e where e.workspace_id=$1 and
 				(e.parent_id=$2 or e.id=(select parent_id from executions where workspace_id=$1 and id=$2)) order by e.queued_at`);
 			const usage=(await c.query("select * from usage where workspace_id=$1 and run_id=$2",[w,id])).rows[0];
-			return { run, definition, attempts, artifacts,related,usage };
+			return { run, definition: historyDefinition(definition), attempts, artifacts,related,usage };
 		}
 		if (area === "artifacts" && id) {
 			ensure(

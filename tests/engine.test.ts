@@ -402,11 +402,22 @@ test("policy: normalizes exact origins only", () => {
 });
 
 test("policy: redacts secrets and credential-shaped diagnostics", () => {
+  const sensitive=redact("Authorization: Bearer hidden-value; Cookie: a=first; b=second; card=4111111111111111");
+  assert.doesNotMatch(sensitive,/hidden-value|first|second|4111111111111111/);
   const text = redact(`fill ${SECRET_VALUE} token=abc123 authorization: Bearer xyz ${"a".repeat(600)}`, new Set([SECRET_VALUE]));
   assert.equal(text.includes(SECRET_VALUE), false);
   assert.equal(text.includes("abc123"), false);
   assert.equal(text.includes("Bearer xyz"), false);
   assert.ok(text.length <= 400);
+});
+
+test("additional screenshot masks and default field masks apply before serialization",async()=>{
+  const steps=[{id:"home",action:"navigate",value:"/"},{id:"shot",action:"screenshot"}];
+  const result=await run(job(definition(steps)),{env:{CRP_EVIDENCE_MASKS:'["h1"]'}});
+  assertPassed(result);
+  assert.ok((await magentaPixelCount(result.shots[0].png))>100);
+  const unmasked=await run(job(definition(steps)),{env:{CRP_EVIDENCE_MASKS:'["invalid["]'}});
+  assert.equal(unmasked.shots.length,0);
 });
 
 test("executes every action and locator against the controlled storefront", {timeout: 60_000}, async () => {
@@ -495,7 +506,9 @@ test("fails the run when a verified asset request breaks", {timeout: 60_000}, as
 test("fails on uncaught page JavaScript errors", {timeout: 60_000}, async () => {
   const result = await run(job(definition([{id: "home", action: "navigate", value: "/js-error"}])));
   assertFailed(result, "JAVASCRIPT_ERROR", "FAILED");
-  assert.ok(result.diagnostics.some((entry) => entry.includes("fixture-boom")));
+  assert.ok(result.diagnostics.some((entry) => entry.includes("javascript error")));
+  assert.doesNotMatch(JSON.stringify(result.diagnostics), /fixture-boom/);
+  assert.doesNotMatch(result.message ?? "", /fixture-boom/);
 });
 
 test("blocks redirects to private infrastructure", {timeout: 60_000}, async () => {

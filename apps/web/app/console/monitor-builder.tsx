@@ -935,6 +935,18 @@ export function MonitorBuilder({
 	return (
 		<fieldset className="monitor-panel">
 			<legend>{task.engine}</legend>
+			{(task.engine === "HYBRID" || task.engine === "BROWSER") && (
+				<label className="check-row">
+					<input
+						type="checkbox"
+						checked={draft.evidence}
+						onChange={(event) =>
+							change({ ...draft, evidence: event.target.checked })
+						}
+					/>
+					{t("common.evidence")}
+				</label>
+			)}
 			<div className="form-grid">
 				<Numeric
 					title={`${t("common.timeout")} (ms)`}

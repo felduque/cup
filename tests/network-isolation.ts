@@ -257,6 +257,10 @@ test("network quotas, lease fencing and scoped credentials stay isolated", async
 	assert.ok(apiClaim);
 	const job = await tx((c) => loadJob(c, apiClaim.id));
 	assert.equal(job.credentials[apiSecret.id], "api-secret-value");
+	const publicRun = await api.get(`${C.path}/runs/${apiRun.id}`);
+	assert.ok(!JSON.stringify(publicRun).includes(apiSecret.id));
+	assert.ok(!JSON.stringify(publicRun).includes("api-secret-value"));
+	assert.equal(publicRun.definition.task.auth.kind, "bearer");
 
 	// --- retry reservation/settlement and lease fencing for network ---
 	await db.query(
