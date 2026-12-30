@@ -37,8 +37,8 @@ concurrency off. No external traffic, purchases, messages, push or merge.
 
 ## Carry-over gates
 
-Updated Docker build, real container matrix, 60-minute soak, million-run
-growth, staging profile, real infrastructure prices and native review remain
+Updated Docker build, real container matrix, 60-minute soak,
+staging profile, real infrastructure prices and native review remain
 open until evidenced. Do not substitute local smoke tests for these gates.
 
 ## Functional closure traceability (baseline `f90e045`)
@@ -63,6 +63,10 @@ evidence until a result is recorded. `COMPLETED` refers only to that row.
 | C5 Fixtures | `tests/store.ts` | `tests/monitor-fixtures.test.ts` | COMPLETED | 67e1aca, 9 passed |
 | C5 Integrated E2E and lightweight benchmark | `tests/engine-e2e.ts`, `tests/engine-benchmark.ts` | E2E-01–12, four-engine comparison | COMPLETED | [12 process scenarios](../testing/engine-e2e.md) and [55 measured runs](../testing/engine-benchmark.md); 5 expected failures |
 | C5 Full regression | `tests/`, `package.json` | TypeScript, JavaScript, integration and visual E2E | COMPLETED | 83 + 67 + 28 + 15 passed, including one enclosing E2E test. Separate TLS test passed. Fleet assertions now distinguish total slots from Browser concurrency. |
-| C6 Documentation and independent review | `docs/planning/mvp-01-1c-acceptance.md` | Final suite and review | PENDING | — |
+| C6 Documentation and independent review | `docs/planning/mvp-01-1c-acceptance.md` | Final suite and review | COMPLETED | [Technical review](mvp-01-1c-acceptance.md#independent-technical-review) of 14 commits, 5 focused checks and typecheck passed; no product blocker |
+| C6 Evidence limitation | `packages/contracts/monitor.ts`, `apps/worker/execute-monitor.ts` | Browser capture configuration | PARTIAL | Embedded Browser settings apply; no global v2 failure capture switch |
+| C6 Reproducible local install | `pnpm-lock.yaml`, `apps/web` | Offline frozen install, webpack build, typecheck | COMPLETED | Fresh archive of `6b690f8`, 182 packages reused, no downloads, 3/3 pages |
 | C6 Native review of previous slices | Review integration | Native receipt | BLOCKED | Prior STATUS failure and missing agents |
-| C6 Infrastructure | `compose.yaml`, `tests/runtime-growth.ts` | Cold build, matrix, 60 min, 500k, 1M | DEFERRED_INFRASTRUCTURE | Recheck local prerequisites before launch |
+| C6 Growth | `tests/runtime-growth.ts` | 10k, 50k, 100k, 500k, 1M | COMPLETED | 186.57 s in isolated archive; 100 rows removed; [warm reads](mvp-01-1c-acceptance.md#postgresql-history) |
+| C6 Compose | `compose.yaml`, `compose.demo.yaml` | `config -q` | COMPLETED | Base and merged demo both validated offline |
+| C6 Container runtime | `infra/docker/Dockerfile` | Cold build, matrix, 60 min | BLOCKED | Missing local base image and downloads outside local-only scope, not disk deferral |
