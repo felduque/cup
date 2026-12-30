@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { statfsSync } from "node:fs";
 import test from "node:test";
+import { profileDashboard } from "./dashboard-profile.ts";
 import { harness, journeyInput } from "./support.ts";
+
+const freeBytes = () => {
+	const fs = statfsSync(".");
+	return fs.bavail * fs.bsize;
+};
 
 // Never accept a URL. Run only in a fresh, port-remapped test archive.
 test("measure tenant dashboards against disposable execution history", async (t) => {
@@ -25,9 +31,9 @@ test("measure tenant dashboards against disposable execution history", async (t)
 		const w = (await c.query("select w from lanes where n=0")).rows[0].w;
 		let count = 0;
 		for (const target of [10000, 50000, 100000, 500000, 1000000]) {
-			const fs = statfsSync(".");
-			if (fs.bavail * fs.bsize < 2300000000 + (target - count) * 7000) break;
+			if (freeBytes() < 2300000000 + (target - count) * 7000) break;
 			while (count < target) {
+				assert.ok(freeBytes() > 1.5 * 1024 ** 3);
 				await c.query(
 					`with seeded as (
 					select i,w,s,j,now()-((i*97%138240)+1)*interval '1 minute' as at,
@@ -93,7 +99,22 @@ test("measure tenant dashboards against disposable execution history", async (t)
 				(await c.query("select count(*) from executions")).rows[0].count,
 			);
 			assert.equal(actual, count);
-			stats.push({ count, sizes, queries, plans });
+			const profile =
+				process.env.CUP_PROFILE === "1"
+					? await profileDashboard(c, w, overview, {
+							days: 30,
+							page: 1,
+							role: "OWNER",
+							samples: 30,
+						})
+					: undefined;
+			stats.push({
+				count,
+				sizes,
+				queries,
+				plans,
+				...(profile ? { profile } : {}),
+			});
 		}
 		const start = performance.now();
 		await h.clean();
