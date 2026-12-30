@@ -23,7 +23,9 @@ Restart execution workers after operator changes. Apply the same settings
 to every worker. To disable captures on a workspace use a zero storage
 budget. An exhausted budget at job load prevents capture; persistence
 rechecks available bytes under lock because usage can change and the
-encoded size is not known in advance.
+encoded size is not known in advance. If the artifact table is absent
+at job load, the monitor continues with capture disabled. This is not
+a fallback for loss of the execution database itself.
 
 The effective permission intersects platform policy, workspace capacity,
 the originating and intermediate confirmation revisions, current monitor,

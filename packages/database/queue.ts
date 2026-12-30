@@ -239,10 +239,7 @@ export async function loadJob(c: Tx, id: string): Promise<MonitorJob> {
 	const r = (
 		await c.query(
 			`select e.*,v.definition,s.url,s.environment,s.active,s.archived,
-    case when e.engine in ('BROWSER','HYBRID') then
-      w.max_bytes > coalesce((select sum(a.bytes) from artifacts a
-        join executions x on x.id=a.run_id where x.workspace_id=e.workspace_id),0)
-    else false end as storage_enabled
+    w.max_bytes, to_regclass('artifacts') is not null as storage_available
     from executions e join versions v on e.journey_id=v.journey_id and e.revision=v.revision
     join workspaces w on w.id=e.workspace_id
     join stores s on s.id=e.store_id where e.id=$1`,
@@ -252,7 +249,18 @@ export async function loadJob(c: Tx, id: string): Promise<MonitorJob> {
 	const d = MonitorDefinition.parse(r.definition);
 	// Change only the parsed execution copy, never a stored revision. Each
 	// confirmation inherits the strictest veto in its bounded ancestry.
-	d.evidence &&= r.storage_enabled;
+	// PostgreSQL resolves table names even in an unused CASE branch.
+	// Missing evidence metadata must disable capture, not the monitor.
+	d.evidence &&= r.storage_available && r.max_bytes > 0 &&
+		tasksOf(d).some((task) => task.engine === "BROWSER" && task.journey.evidence);
+	if (d.evidence) {
+		const storage = await c.query(
+			`select $2::bigint > coalesce(sum(a.bytes),0) as available
+			from artifacts a join executions x on x.id=a.run_id where x.workspace_id=$1`,
+			[r.workspace_id, r.max_bytes],
+		);
+		d.evidence = storage.rows[0].available;
+	}
 	if (d.evidence && r.kind === "DERIVED") {
 		let parent = r.parent_id;
 		for (let depth = 0; depth < r.depth && depth < 3; depth++) {
