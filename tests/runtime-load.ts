@@ -191,10 +191,14 @@ if (phase === "crash") {
 		await batch("dynamic", 0);
 	}
 } else if (phase === "soak") {
-	for (let i = 0; Date.now() - start < 1800000; i++) {
+	// Stay below the default 500-run daily cap in a single workspace.
+	const hour = process.env.CUP_SOAK_MINUTES === "60";
+	const duration = hour ? 3600000 : 1800000;
+	const cadence = hour ? 8000 : 6000;
+	for (let i = 0; Date.now() - start < duration; i++) {
 		const tick = Date.now();
 		await batch(i % 2 ? "failure" : "capture", i);
-		await delay(Math.max(0, 6000 - (Date.now() - tick)));
+		await delay(Math.max(0, cadence - (Date.now() - tick)));
 	}
 } else if (phase === "cancel") await batch("failure", 0);
 else {
