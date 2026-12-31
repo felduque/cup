@@ -10,7 +10,6 @@ import {
   addStep,
   definitionRuleViolations,
   duplicateStep,
-  FREQUENCIES,
   LOCATORS,
   moveStep,
   PRESS_KEYS,
@@ -38,6 +37,14 @@ import {
   StatusBadge,
 } from "../lib/ui";
 import {useApp} from "./context";
+import {
+  scheduleDraft,
+  scheduleFrequencies,
+  scheduleInvalid,
+  schedulePayload,
+  type ScheduleDraft,
+} from "../lib/schedule";
+import {ScheduleField} from "./schedule";
 import {describeStep, stepFieldLabel} from "./step-text";
 
 function optionalNumber(value: string): number | undefined {
@@ -62,8 +69,10 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
   const [parseIssues, setParseIssues] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [active, setActive] = useState(true);
-  const [minutes, setMinutes] = useState("");
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() =>
+    scheduleDraft(null, true),
+  );
+  const allowedFrequencies = scheduleFrequencies();
   const [baseline, setBaseline] = useState("");
   const [addAction, setAddAction] = useState<EditorAction>("click");
   const [addSecret, setAddSecret] = useState(secrets[0]?.id ?? "");
@@ -82,14 +91,12 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
     setRules(journey.confirmations??[]);
     setName(journey.name);
     setDescription(journey.description ?? "");
-    setActive(journey.active);
-    setMinutes(journey.minutes === null ? "" : String(journey.minutes));
+    setSchedule(scheduleDraft(journey.minutes, journey.active));
     setBaseline(
       JSON.stringify({
         name: journey.name,
         description: journey.description ?? "",
-        active: journey.active,
-        minutes: journey.minutes === null ? "" : String(journey.minutes),
+        schedule: schedulePayload(scheduleDraft(journey.minutes, journey.active)),
         draft: loaded,
         rules:journey.confirmations??[],
       }),
@@ -146,7 +153,7 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
   }
 
   const report = validateDefinition(draft);
-  const currentSnapshot = JSON.stringify({name, description, active, minutes, draft,rules});
+  const currentSnapshot = JSON.stringify({name, description, schedule: schedulePayload(schedule), draft,rules});
   const dirty = currentSnapshot !== baseline;
   const activeDraft = draft;
   const activeJourney = journey;
@@ -209,14 +216,17 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
       setError(t("error.required"));
       return;
     }
+    if (scheduleInvalid(schedule, allowedFrequencies)) {
+      setError(t("error.minutes"));
+      return;
+    }
     setBusy(true);
     try {
       await saveJourney(workspaceId, activeJourney.id, {
         storeId: activeJourney.store_id,
         name: name.trim(),
         description: description.trim(),
-        active,
-        minutes: minutes === "" ? null : Number(minutes),
+        ...schedulePayload(schedule),
         definition: checked.definition,
         confirmations:rules,
       });
@@ -285,21 +295,12 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
                   maxLength={500}
                 />
               </div>
-              <div className="field">
-                <label htmlFor="editor-schedule">{t("journeys.scheduleField")}</label>
-                <select
-                  id="editor-schedule"
-                  value={minutes}
-                  onChange={(event) => setMinutes(event.target.value)}
-                >
-                  <option value="">{t("journeys.manualOnly")}</option>
-                  {FREQUENCIES.map((frequency) => (
-                    <option key={frequency} value={frequency}>
-                      {t("journeys.scheduleEvery", {minutes: frequency})}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ScheduleField
+                id="editor"
+                value={schedule}
+                allowed={allowedFrequencies}
+                onChange={setSchedule}
+              />
               <div className="field">
                 <label htmlFor="editor-device">{t("common.device")}</label>
                 <select
@@ -384,17 +385,6 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
                     patchDraft({...draft, height: optionalNumber(event.target.value)})
                   }
                 />
-              </div>
-              <div className="field field-check">
-                <label className="check-row" htmlFor="editor-active">
-                  <input
-                    id="editor-active"
-                    type="checkbox"
-                    checked={active}
-                    onChange={(event) => setActive(event.target.checked)}
-                  />
-                  <span>{t("journeys.activeField")}</span>
-                </label>
               </div>
               <div className="field field-check">
                 <label className="check-row" htmlFor="editor-evidence">

@@ -66,6 +66,13 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 		await page.waitForURL(new RegExp(`journeys/${saved.id}(/edit)?$`));
 		return saved.id as string;
 	}
+	const scheduleRow = async (id: string) =>
+		(
+			await h.db.query(
+				"select j.active,p.minutes from journeys j left join schedules p on p.journey_id=j.id where j.id=$1",
+				[id],
+			)
+		).rows[0];
 	async function finish(id: string, expected = "PASSED") {
 		for (let i = 0; i < 100; i++) {
 			const row = (
@@ -146,6 +153,7 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 		await field("Request path").fill("/monitor/ok");
 		await screenshot("http-editor");
 		const http = await commit();
+		assert.deepEqual(await scheduleRow(http), { active: true, minutes: null });
 		assert.equal((await run()).engine, "HTTP");
 		await create("API", "Product");
 		await field("Request path").fill("/monitor/product");
@@ -235,12 +243,15 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 		await screenshot("hybrid-timeline");
 		await visit(`journeys/${http}`);
 		await link("Edit definition");
+		await field("Run schedule").selectOption("scheduled");
+		await field("Frequency").selectOption("5");
 		await field("Request path").fill("/monitor/error");
 		await click("Add confirmation");
 		await field("Target journey").selectOption(api);
 		await field("Run when").selectOption("ON_FAILURE");
 		await screenshot("conditional-editor");
 		await save("Save revision", /\/journeys\/[\w-]+$/);
+		assert.deepEqual(await scheduleRow(http), { active: true, minutes: 5 });
 		const failure = await run("FAILED");
 		assert.equal(failure.revision, 2);
 		const children = await h.db.query(
@@ -252,6 +263,23 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 			(await finish(children.rows[0].id)).correlation,
 			"ENGINE_DISCREPANCY",
 		);
+		await visit(`journeys/${http}/edit`);
+		await field("Run schedule").waitFor();
+		await field("Run schedule").selectOption("paused");
+		assert.equal(await field("Frequency").inputValue(), "5");
+		await save("Save revision", /\/journeys\/[\w-]+$/);
+		assert.deepEqual(await scheduleRow(http), { active: false, minutes: 5 });
+		await page.reload();
+		await field("Run schedule").waitFor();
+		assert.equal(await field("Run schedule").inputValue(), "paused");
+		assert.equal(await field("Frequency").inputValue(), "5");
+		await field("Run schedule").selectOption("manual");
+		await save("Save revision", /\/journeys\/[\w-]+$/);
+		assert.deepEqual(await scheduleRow(http), { active: true, minutes: null });
+		await page.reload();
+		await field("Run schedule").waitFor();
+		assert.equal(await field("Run schedule").inputValue(), "manual");
+		assert.equal(await page.getByLabel("Frequency", { exact: true }).count(), 0);
 		await visit("runs");
 		await page
 			.getByRole("heading", { name: "Runs", exact: true })

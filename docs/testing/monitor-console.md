@@ -1,8 +1,17 @@
 # Check a storefront without opening a browser for every probe
 
 Use **Journeys → New journey** in a workspace with a verified store.
-Choose **Manual only** while configuring a check. Use a controlled staging
+Choose **Manual** while configuring a check. Use a controlled staging
 store for cart and checkout steps. Do not submit a real order.
+
+**Run schedule** has three explicit states:
+
+- **Manual** — no recurring schedule. **Run now** and configured confirmations are allowed.
+- **Scheduled** — runs automatically at the chosen **Frequency**; **Run now** also works.
+- **Paused** — keeps the saved **Frequency** if present and blocks scheduled runs and incoming confirmations; **Run now** still works. Previously paused monitors without a frequency stay paused when edited.
+
+Changing the monitor type keeps the chosen cadence visible. If the new type
+does not support it, choose a compatible **Frequency** before saving.
 
 ## Build the checkout
 
@@ -23,9 +32,10 @@ For independent HTTP or API checks, choose that monitor type directly.
 For **Equals**, **Not equal** or **One of**, choose the value type explicitly.
 Text `10` does not match number `10`. Each option in a list has its own
 type, so a comma inside a product name is not a separator.
-Use **Edit definition** to change the schedule or pause a journey. API
-credentials must first be created for a verified HTTPS destination on a
-journey detail page. Never put a credential in the query or assertion fields.
+Use **Edit definition** to change the schedule, switch to **Paused**, or return
+to **Manual only**. API credentials must first be created for a verified HTTPS
+destination on a journey detail page. Never put a credential in the query or
+assertion fields.
 
 ## Confirm a failure
 

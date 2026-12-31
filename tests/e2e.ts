@@ -93,10 +93,18 @@ test("visual checkout monitor, incident and automatic recovery", {
 		await capture("empty-journeys");
 		await link("New journey");
 		await field("Journey name").fill("Purchase path");
-		await field("Run schedule").selectOption("5");
-		await field("Schedule this journey").check();
+		await field("Run schedule").selectOption("scheduled");
+		await field("Frequency").selectOption("5");
 		const journey = await save("Create journey", /\/journeys$/);
 		await page.waitForURL(/\/edit$/);
+		const scheduleRow = async () =>
+			(
+				await h.db.query(
+					"select j.active,p.minutes from journeys j left join schedules p on p.journey_id=j.id where j.id=$1",
+					[journey.id],
+				)
+			).rows[0];
+		assert.deepEqual(await scheduleRow(), { active: true, minutes: 5 });
 		for (const step of steps.slice(1)) {
 			if (!step.locator) throw Error("Fixture locator missing");
 			await field("Action").first().selectOption(step.action);
@@ -112,7 +120,44 @@ test("visual checkout monitor, incident and automatic recovery", {
 				await field("Step timeout (ms)").last().fill(String(step.timeoutMs));
 		}
 		await save("Save revision", /\/journeys\/[\w-]+$/);
+		assert.deepEqual(await scheduleRow(), { active: true, minutes: 5 });
+		await page.reload();
+		await field("Run schedule").waitFor();
+		await field("Run schedule").selectOption("paused");
+		assert.equal(await field("Frequency").inputValue(), "5");
+		await save("Save revision", /\/journeys\/[\w-]+$/);
+		assert.deepEqual(await scheduleRow(), { active: false, minutes: 5 });
+		await page.reload();
+		await field("Run schedule").waitFor();
+		assert.equal(await field("Run schedule").inputValue(), "paused");
+		assert.equal(await field("Frequency").inputValue(), "5");
 		await visit(`journeys/${journey.id}`);
+		await page
+			.getByText(
+				"Automatic runs are paused and the cadence is kept. Run now still works.",
+				{ exact: true },
+			)
+			.first()
+			.waitFor();
+		assert.equal(
+			await page.getByRole("button", { name: "Run now", exact: true }).isEnabled(),
+			true,
+		);
+		await visit(`journeys/${journey.id}/edit`);
+		await field("Run schedule").waitFor();
+		await field("Run schedule").selectOption("manual");
+		assert.equal(await page.getByLabel("Frequency", { exact: true }).count(), 0);
+		await save("Save revision", /\/journeys\/[\w-]+$/);
+		assert.deepEqual(await scheduleRow(), { active: true, minutes: null });
+		await page.reload();
+		await field("Run schedule").waitFor();
+		assert.equal(await field("Run schedule").inputValue(), "manual");
+		await field("Run schedule").selectOption("scheduled");
+		await field("Frequency").selectOption("5");
+		await save("Save revision", /\/journeys\/[\w-]+$/);
+		assert.deepEqual(await scheduleRow(), { active: true, minutes: 5 });
+		await visit(`journeys/${journey.id}`);
+		await page.getByText("Scheduled", { exact: true }).first().waitFor();
 		await save("Run now", /\/run$/);
 		await page.waitForURL(/#\/runs\//);
 		const { failed, incident } = await verifyLifecycle(h, page);

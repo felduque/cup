@@ -2,7 +2,7 @@
 
 import {useEffect, useState, type FormEvent} from "react";
 import type {Journey} from "../lib/api";
-import {type Confirmation,type V2,monitor,engines,newMonitor,networkFrequencies,MonitorDefinition,Confirmations} from "../lib/monitor-editor";
+import {type Confirmation,type V2,monitor,engines,newMonitor,MonitorDefinition,Confirmations} from "../lib/monitor-editor";
 import {MonitorBuilder,Rules} from "./monitor-builder";
 import {
   createSecret,
@@ -11,12 +11,20 @@ import {
 } from "../lib/api";
 import {
   createDefinition,
-  FREQUENCIES,
   sealDefinition,
   validateDefinition,
   type EditorDefinition,
 } from "../lib/editor";
 import {formatDateTime} from "../lib/format";
+import {
+  scheduleDraft,
+  scheduleFrequencies,
+  scheduleHintKey,
+  scheduleInvalid,
+  scheduleMode,
+  schedulePayload,
+  type ScheduleDraft,
+} from "../lib/schedule";
 import {
   Badge,
   Card,
@@ -26,15 +34,15 @@ import {
   LoadingState,
   Notice,
   PageHeader,
-  StatusBadge,
 } from "../lib/ui";
 import {describeStep} from "./step-text";
 import {RunTable} from "./shared";
 import {useApp} from "./context";
+import {ScheduleField, ScheduleStateBadge} from "./schedule";
 
 function scheduleText(minutes: number | null, t: ReturnType<typeof useApp>["t"]): string {
   return minutes === null
-    ? t("journeys.manualOnly")
+    ? t("journeys.unscheduled")
     : t("journeys.scheduleEvery", {minutes});
 }
 
@@ -132,7 +140,9 @@ export function JourneysView() {
                 </tr>
               </thead>
               <tbody>
-                {journeys.map((journey) => (
+                {journeys.map((journey) => {
+                  const mode = scheduleMode(journey.minutes, journey.active);
+                  return (
                   <tr key={journey.id}>
                     <td>
                       <a className="row-link" href={`#/journeys/${encodeURIComponent(journey.id)}`}>
@@ -146,12 +156,13 @@ export function JourneysView() {
                     <td>{storeName(journey.store_id)}</td>
                     <td>{scheduleText(journey.minutes, t)}</td>
                     <td>{journey.revision}</td>
-                    <td className="nowrap">{formatDateTime(journey.next_at, tag)}</td>
+                    <td className="nowrap">
+                      {mode === "scheduled"
+                        ? formatDateTime(journey.next_at, tag)
+                        : t("journeys.unscheduled")}
+                    </td>
                     <td>
-                      <StatusBadge
-                        status={journey.active ? "ACTIVE" : "INACTIVE"}
-                        label={journey.active ? t("common.active") : t("common.inactive")}
-                      />
+                      <ScheduleStateBadge mode={mode} />
                     </td>
                     <td className="table-action">
                       <a
@@ -163,7 +174,8 @@ export function JourneysView() {
                       </a>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -188,11 +200,12 @@ export function JourneyCreateView({editing}:{editing?:Journey}={}) {
   const [storeId, setStoreId] = useState(editing?.store_id??stores[0]?.id ?? "");
   const [name, setName] = useState(editing?.name??"");
   const [description, setDescription] = useState(editing?.description??"");
-  const [minutes, setMinutes] = useState(String(editing?.minutes??""));
-  const [active, setActive] = useState(editing?.active??true);
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() =>
+    scheduleDraft(editing?.minutes ?? null, editing?.active ?? true),
+  );
   const [draft,setDraft]=useState<V2|null>(()=>monitor(editing?.definition));
   const [rules,setRules]=useState<Confirmation[]>(editing?.confirmations??[]);
-  const frequencyOptions=draft?.task.engine==="API"||draft?.task.engine==="HTTP"?networkFrequencies:FREQUENCIES;
+  const allowedFrequencies=scheduleFrequencies(draft?.task.engine);
   const title=editing?t("journeys.editorTitle"):t("journeys.createTitle");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -212,6 +225,10 @@ export function JourneyCreateView({editing}:{editing?:Journey}={}) {
       setError(t("error.required"));
       return;
     }
+    if (scheduleInvalid(schedule, allowedFrequencies)) {
+      setError(t("error.minutes"));
+      return;
+    }
     setBusy(true);
     try {
       const definition: EditorDefinition = createDefinition();
@@ -223,8 +240,7 @@ export function JourneyCreateView({editing}:{editing?:Journey}={}) {
         storeId,
         name: name.trim(),
         description: description.trim(),
-        active,
-        minutes: minutes === "" ? null : Number(minutes),
+        ...schedulePayload(schedule),
         definition: draft??sealDefinition(definition),
         confirmations:rules,
       });
@@ -314,7 +330,6 @@ export function JourneyCreateView({editing}:{editing?:Journey}={}) {
               <select disabled={!!editing} value={draft?.task.engine??"BROWSER"} onChange={e=>{
                 const engine=engines.find(k=>k===e.target.value);
                 setDraft(engine&&engine!=="BROWSER"?newMonitor(engine):null);
-                setMinutes("");
               }}>{engines.map(engine=><option key={engine}>{engine}</option>)}</select>
             </label>
             <div className="field field-wide">
@@ -352,21 +367,12 @@ export function JourneyCreateView({editing}:{editing?:Journey}={}) {
                 ))}
               </select>
             </div>
-            <div className="field">
-              <label htmlFor="journey-schedule">{t("journeys.scheduleField")}</label>
-              <select
-                id="journey-schedule"
-                value={minutes}
-                onChange={(event) => setMinutes(event.target.value)}
-              >
-                <option value="">{t("journeys.manualOnly")}</option>
-                {frequencyOptions.map((frequency) => (
-                  <option key={frequency} value={frequency}>
-                    {t("journeys.scheduleEvery", {minutes: frequency})}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <ScheduleField
+              id="journey"
+              value={schedule}
+              allowed={allowedFrequencies}
+              onChange={setSchedule}
+            />
             <div className="field field-wide">
               <label htmlFor="journey-description">{t("journeys.description")}</label>
               <textarea
@@ -376,17 +382,6 @@ export function JourneyCreateView({editing}:{editing?:Journey}={}) {
                 onChange={(event) => setDescription(event.target.value)}
                 maxLength={500}
               />
-            </div>
-            <div className="field field-check">
-              <label className="check-row" htmlFor="journey-active">
-                <input
-                  id="journey-active"
-                  type="checkbox"
-                  checked={active}
-                  onChange={(event) => setActive(event.target.checked)}
-                />
-                <span>{t("journeys.activeField")}</span>
-              </label>
             </div>
           </div>
           {draft&&<MonitorBuilder key={draft.task.engine} draft={draft} change={setDraft} storeId={storeId}/>}
@@ -440,6 +435,7 @@ export function JourneyDetailView({journeyId}: {journeyId: string}) {
     );
   }
 
+  const mode = scheduleMode(journey.minutes, journey.active);
   const v2=monitor(journey.definition);
   const report = validateDefinition(v2?.task.engine==="BROWSER"?v2.task.journey:journey.definition);
   const allSteps = report.valid ? report.definition.steps : [];
@@ -484,12 +480,11 @@ export function JourneyDetailView({journeyId}: {journeyId: string}) {
         }
       />
       <div className="tag-row">
-        <StatusBadge
-          status={journey.active ? "ACTIVE" : "INACTIVE"}
-          label={journey.active ? t("common.active") : t("common.inactive")}
-        />
+        <ScheduleStateBadge mode={mode} />
         <Badge tone="info">{t("journeys.revision", {revision: journey.revision})}</Badge>
-        <Badge tone="neutral">{scheduleText(journey.minutes, t)}</Badge>
+        {journey.minutes !== null ? (
+          <Badge tone="neutral">{scheduleText(journey.minutes, t)}</Badge>
+        ) : null}
         <Badge tone="neutral">{store?.name ?? t("common.unknown")}</Badge>
       </div>
 
@@ -501,8 +496,19 @@ export function JourneyDetailView({journeyId}: {journeyId: string}) {
               <dd>{scheduleText(journey.minutes, t)}</dd>
             </div>
             <div>
+              <dt>{t("journeys.scheduleState")}</dt>
+              <dd>
+                <ScheduleStateBadge mode={mode} />{" "}
+                <span className="hint">{t(scheduleHintKey(mode))}</span>
+              </dd>
+            </div>
+            <div>
               <dt>{t("journeys.nextRun")}</dt>
-              <dd>{formatDateTime(journey.next_at, tag)}</dd>
+              <dd>
+                {mode === "scheduled"
+                  ? formatDateTime(journey.next_at, tag)
+                  : t("journeys.unscheduled")}
+              </dd>
             </div>
             <div>
               <dt>{t("common.revision")}</dt>

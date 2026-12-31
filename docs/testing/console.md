@@ -116,9 +116,9 @@ Viewers see read-only fields and the "Read-only access" notice instead of write 
 ### Create a journey
 
 1. Open **Journeys** → **New journey**.
-2. Fill **Journey name**, choose **Store**, optionally set **Run schedule** (for example
-   "Every 15 minutes"), describe **What this journey protects**, and keep **Schedule this
-   journey** checked.
+2. Fill **Journey name**, choose **Store**, set **Run schedule** to **Manual**,
+   **Scheduled** or **Paused**, and describe **What this journey protects**.
+   For recurring checks choose a **Frequency**, for example "Every 15 minutes".
 3. Press **Create journey**.
 4. Expect the visual editor at `#/journeys/<id>/edit`, starting with a single machinery-managed
    navigation step.
@@ -128,7 +128,7 @@ With no store, the page shows "Connect a store first" and a button to **New stor
 ### Visual editor: add and arrange steps
 
 1. In **Run settings**, set **Name**, **Device**, **Locale**, **Timeout (ms)**, **Retries**,
-   **Width (px)**, **Height (px)**, **Schedule this journey**, and **Evidence**.
+   **Width (px)**, **Height (px)**, **Run schedule**, and **Evidence**.
 2. In the **Steps** card choose an **Action** (for example **Click**), then press **Add step**.
 3. In each step card adjust:
    - **Action**
