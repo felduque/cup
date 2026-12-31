@@ -19,7 +19,7 @@
 		"lint": "biome lint apps/api apps/worker apps/web/app apps/web/next.config.mjs apps/web/tsconfig.json packages tests infra/scripts",
 		"typecheck": "tsc --noEmit",
 		"test": "tsx --test tests/*.test.ts",
-		"integration": "tsx --test --test-concurrency=1 tests/schema.ts tests/network-engine.ts tests/multi-engine.ts tests/network-runtime.ts tests/network-isolation.ts tests/hybrid.ts tests/hybrid-safety.ts tests/engine-accounting.ts tests/accounting-browser.ts tests/accounting-concurrency.ts tests/accounting-filter.ts tests/accounting-incidents.ts tests/auth.ts tests/integration.ts tests/background.ts tests/legacy-dispatch.ts tests/execution.ts tests/monitoring.ts tests/execution-resilience.ts tests/execution-lag.ts tests/execution-quota.ts tests/evidence.ts",
+		"integration": "tsx --test --test-concurrency=1 tests/schema.ts tests/network-engine.ts tests/multi-engine.ts tests/network-runtime.ts tests/network-isolation.ts tests/hybrid.ts tests/hybrid-safety.ts tests/engine-accounting.ts tests/accounting-browser.ts tests/accounting-concurrency.ts tests/accounting-filter.ts tests/accounting-incidents.ts tests/auth.ts tests/integration.ts tests/background.ts tests/legacy-dispatch.ts tests/execution.ts tests/monitoring.ts tests/dashboard-consistency.ts tests/execution-resilience.ts tests/execution-lag.ts tests/execution-quota.ts tests/evidence.ts",
 		"e2e": "tsx --test --test-concurrency=1 tests/e2e.ts tests/monitor-console.ts tests/engine-e2e.ts",
 		"bench": "tsx tests/bench.ts",
 		"test:tls": "tsx --test tests/network-tls.ts",

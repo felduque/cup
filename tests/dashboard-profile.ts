@@ -42,7 +42,7 @@ const RULES: [string, string][] = [
 		"with selected as (select e.id,e.journey_id,e.status,e.duration_ms,e.queued_at",
 	],
 	["lag-percentiles", "within group(order by lag) p50"],
-	["queue-time", "filter(where e.status='QUEUED')::int depth"],
+	["queue-time", "filter(where e.status='QUEUED'"],
 	[
 		"reliability",
 		"count(*) filter(where e.status in ('PASSED','FAILED','TIMED_OUT','INFRA_ERROR'))::int terminal",

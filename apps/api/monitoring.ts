@@ -2,17 +2,23 @@ import { z } from "zod";
 import type { Tx } from "../../packages/database/index.ts";
 import { forecast,networkBudget } from "../../packages/database/queue.ts";
 
-export type Scope = { days: number; store?: string; journey?: string };
+export type Scope = { days: number; store?: string; journey?: string; engine?: string };
 
-// Slot ranges clipped to the requested window. Shared by coverage, omissions and
-// indicators so intent is counted once, the same way, in every read model.
+// Slot ranges clipped to the requested window on both edges. Shared by
+// coverage, omissions and indicators so intent is counted once, the same way,
+// in every read model. Engine attribution uses the immutable revision recorded
+// on the occurrence, never the journey's current revision.
 const intent = `intent as (
-		select o.reason,e.status, o.slot_count-greatest(0,ceil(extract(epoch from
-			(now()-make_interval(days=>$2::int)-o.intended_at))/(60*o.minutes))) slots
+		select o.reason,e.status,
+		greatest(0,least(o.slot_count-1,floor(extract(epoch from (now()-o.intended_at))/(60*o.minutes)))::int
+			-greatest(0,ceil(extract(epoch from (now()-make_interval(days=>$2::int)-o.intended_at))/(60*o.minutes)))::int+1)::int slots
 		from occurrences o join journeys j on j.id=o.journey_id
-		left join executions e on e.id=o.execution_id
+		left join versions v on v.journey_id=o.journey_id and v.revision=o.revision
+		left join executions e on e.id=o.execution_id and e.kind not in ('PREVIEW','DERIVED')
 		where o.workspace_id=$1 and ($3::uuid is null or j.store_id=$3)
-			and ($4::uuid is null or j.id=$4) and o.intended_at<=now()
+			and ($4::uuid is null or j.id=$4)
+			and ($5::text is null or coalesce(v.definition#>>'{task,engine}','BROWSER')=$5)
+			and o.intended_at<=now()
 			and o.intended_at+make_interval(mins=>(o.slot_count-1)*o.minutes)>=now()-make_interval(days=>$2::int))`;
 
 const limits = z.object({
@@ -70,11 +76,15 @@ const count = (value: unknown) => Number(value ?? 0);
 const steps = `(select coalesce(sum(jsonb_array_length(a.steps)),0)::int from attempts a where a.run_id=e.id)`;
 
 export async function readModels(c: Tx, w: string, scope: Scope) {
-	const p = [w, scope.days, scope.store ?? null, scope.journey ?? null];
+	const p = [w, scope.days, scope.store ?? null, scope.journey ?? null, scope.engine ?? null];
 	const onRuns = `e.workspace_id=$1 and e.queued_at>=now()-make_interval(days=>$2)
-		and ($3::uuid is null or e.store_id=$3) and ($4::uuid is null or e.journey_id=$4)`;
+		and e.queued_at<=now()
+		and ($3::uuid is null or e.store_id=$3) and ($4::uuid is null or e.journey_id=$4)
+		and ($5::text is null or e.engine=$5)`;
 	const onIntent = `o.workspace_id=$1 and o.intended_at>=now()-make_interval(days=>$2)
-		and ($3::uuid is null or j.store_id=$3) and ($4::uuid is null or j.id=$4)`;
+		and o.intended_at<=now()
+		and ($3::uuid is null or j.store_id=$3) and ($4::uuid is null or j.id=$4)
+		and ($5::text is null or coalesce(v.definition#>>'{task,engine}','BROWSER')=$5)`;
 	const rows = async (sql: string) => (await c.query(sql, p)).rows;
 
 	const lag = (
@@ -84,21 +94,27 @@ export async function readModels(c: Tx, w: string, scope: Scope) {
 		percentile_cont(0.99) within group(order by lag) p99
 		from (select extract(epoch from (e.started_at-o.intended_at))::float8*1000 lag
 			from occurrences o join journeys j on j.id=o.journey_id
+			left join versions v on v.journey_id=o.journey_id and v.revision=o.revision
 			join executions e on e.id=o.execution_id
-			where ${onIntent} and e.started_at is not null) t`)
+			where ${onIntent} and e.started_at is not null
+				and e.kind not in ('PREVIEW','DERIVED')) t`)
 	)[0];
 	const queue = (
 		await rows(`select
-		count(*) filter(where e.status='QUEUED')::int depth,
-		(max(extract(epoch from now()-e.queued_at)) filter(where e.status='QUEUED'))::float8*1000 oldest,
-		count(*) filter(where e.started_at>=now()-make_interval(days=>$2))::int claims,
+		count(*) filter(where e.status='QUEUED' and e.queued_at<=now())::int depth,
+		(max(extract(epoch from now()-e.queued_at)) filter(where e.status='QUEUED' and e.queued_at<=now()))::float8*1000 oldest,
+		count(*) filter(where e.started_at>=now()-make_interval(days=>$2) and e.started_at<=now())::int claims,
 		(percentile_cont(0.5) within group(order by e.acquisition_ms)
-			filter(where e.acquisition_ms is not null and e.started_at>=now()-make_interval(days=>$2)))::float8 p50,
+			filter(where e.acquisition_ms is not null and e.started_at>=now()-make_interval(days=>$2)
+				and e.started_at<=now()))::float8 p50,
 		(percentile_cont(0.95) within group(order by e.acquisition_ms)
-			filter(where e.acquisition_ms is not null and e.started_at>=now()-make_interval(days=>$2)))::float8 p95,
-		count(*) filter(where e.lease_expired and e.finished_at>=now()-make_interval(days=>$2))::int expired
+			filter(where e.acquisition_ms is not null and e.started_at>=now()-make_interval(days=>$2)
+				and e.started_at<=now()))::float8 p95,
+		count(*) filter(where e.lease_expired and e.finished_at>=now()-make_interval(days=>$2)
+			and e.finished_at<=now())::int expired
 		from executions e where e.workspace_id=$1
-			and ($3::uuid is null or e.store_id=$3) and ($4::uuid is null or e.journey_id=$4)`)
+			and ($3::uuid is null or e.store_id=$3) and ($4::uuid is null or e.journey_id=$4)
+			and ($5::text is null or e.engine=$5)`)
 	)[0];
 	const reliability = (
 		await rows(`select
@@ -106,7 +122,7 @@ export async function readModels(c: Tx, w: string, scope: Scope) {
 		count(*) filter(where e.status='INFRA_ERROR')::int infrastructure,
 		(100.0*count(*) filter(where e.status='PASSED' and e.kind='SCHEDULED'))
 			/nullif(count(*) filter(where e.status in ('PASSED','FAILED','TIMED_OUT') and e.kind='SCHEDULED'),0) site
-		from executions e where ${onRuns}`)
+		from executions e where ${onRuns} and e.kind not in ('PREVIEW','DERIVED')`)
 	)[0];
 	const coverage = (
 		await rows(`with ${intent}

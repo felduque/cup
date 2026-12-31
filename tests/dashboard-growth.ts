@@ -40,6 +40,19 @@ async function measure(c: Tx, w: string, read: Overview) {
 	return { value, queries, ms, cpuMs: (user + system) / 1000, rss: process.memoryUsage().rss };
 }
 
+// The historical baseline predates the D1 semantics: status now applies to the
+// run list only, incidents are window-scoped, and metrics add measured and
+// workspace_open_incidents. Compare the fields whose meaning is unchanged.
+function comparable(value: Awaited<ReturnType<Overview>>) {
+	const { incidents: _incidents, metrics: raw, ...rest } = value;
+	const {
+		measured: _measured,
+		workspace_open_incidents: _workspace,
+		...shared
+	} = raw as Record<string, unknown>;
+	return { ...rest, metrics: shared };
+}
+
 async function plans(c: Tx, trial: Awaited<ReturnType<typeof measure>>) {
 	const result = [];
 	for (const [i, { sql, params }] of trial.queries.entries()) {
@@ -128,7 +141,11 @@ test("compare original and grouped dashboards on isolated histories", async (t) 
 			await c.query("begin isolation level repeatable read read only");
 			for (const query of [{ days: 1 }, { days: 7, store: s }, { days: 30, journey: j },
 				{ days: 30, store: crypto.randomUUID() }, { days: 30, status: "FAILED" }]) {
-				assert.deepEqual(await overview(c, w, query, "OWNER"), await control(c, w, query, "OWNER"));
+				const original = await control(c, w, query, "OWNER");
+				const expected = query.status
+					? { ...await control(c, w, { days: query.days }, "OWNER"), runs: original.runs }
+					: original;
+				assert.deepEqual(comparable(await overview(c, w, query, "OWNER")), comparable(expected));
 			}
 			const before: Awaited<ReturnType<typeof measure>>[] = [];
 			const after: typeof before = [];
@@ -136,7 +153,7 @@ test("compare original and grouped dashboards on isolated histories", async (t) 
 				assert.ok(free() > 1.5 * 1024 ** 3);
 				const first = await measure(c, w, i % 2 ? overview : control);
 				const second = await measure(c, w, i % 2 ? control : overview);
-				assert.deepEqual(first.value, second.value);
+				assert.deepEqual(comparable(first.value), comparable(second.value));
 				if (!i) continue;
 				before.push(i % 2 ? second : first);
 				after.push(i % 2 ? first : second);
