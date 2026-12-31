@@ -15,6 +15,39 @@ verification uses `node --test tests/ci-validation.test.mjs`,
 on the checkout host. Docker/runtime commands are documented and wired but
 were not run as part of this local contract check.
 
+## D1 recovery and duplicate runs
+
+At `ddaac11`, [push](https://github.com/felduque/cup/actions/runs/52890051659)
+and [PR](https://github.com/felduque/cup/actions/runs/52890051682) both failed
+the same integration assertion, not the workflow setup. For acquisition
+times 12, 20, 20 and 30 ms, continuous P95 interpolates between 20 and 30
+at rank 0.95 × 3. The mathematical result is 28.5. Binary64 arithmetic can
+produce rank 2.8499999999999996 and 28.499999999999996 ms, one representable
+step below 28.5. The literal 28.5 itself is exactly representable.
+
+PostgreSQL [returns double precision](https://www.postgresql.org/docs/18/functions-aggregate.html)
+for this aggregate; the API and JavaScript assertion consume a Number.
+The macOS arm64 fixture used PostgreSQL 18.7. The lock pins embedded-postgres
+18.7.0-beta.19; the Linux logs establish the received value, not which
+instruction, compiler or server build caused the last-bit difference.
+The defect was comparing an interpolated result by identity. No database
+or production rounding change is needed.
+
+The test helper allows eight machine epsilons scaled by the larger magnitude
+or one, covering a few rounding steps in rank and interpolation (about
+5.1e-14 ms at 28.5). It rejects non-finite values, distinguishes null from
+zero and does not apply to counts, discrete ranks, single-sample identity
+or intentionally rounded prices.
+
+**Before and after D1:** retain both triggers for the first hosted recovery.
+Push checks the branch head; PR checks the proposed integration. Their
+different refs explain why cancellation does not deduplicate them. Once
+both pass and required checks are confirmed, prefer PR checks for development
+and restrict push to `main` and integration branches. Do not remove the
+only checks for branches without PRs without an explicit policy decision.
+Keep the existing pnpm cache, frozen install, stale-run cancellation and
+manual-only expensive gates. No hosted pass is inferred from local tests.
+
 ## Normal CI gate
 
 The normal job installs Node 24 and pnpm 10.34.10, installs dependencies with
