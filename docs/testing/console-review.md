@@ -4,6 +4,17 @@ Open the linked full-page images in order. They show the controlled store
 and disposable accounts, not customer traffic. These are operator-guide
 images taken by Playwright, independent of the monitor evidence policy.
 
+## Visual index
+
+The table links all 15 screenshots. Two additional views are available
+in the running console, not as standalone screenshots:
+
+- **Onboarding** — open `#/onboarding` for setup, then compare the
+  [empty workspace](cup-11c/empty-journeys.png) after store verification.
+- **Workspace settings** — open `#/workspace` for configuration.
+  [Notification settings](cup-11c/notification-settings.png) are a separate
+  view. See the [implementation of both workspace views](../../apps/web/app/console/workspace.tsx).
+
 | Screen | What to inspect |
 | --- | --- |
 | [Dashboard](cup-11c/engine-dashboard.png) | Check the Hybrid filter, volume, latency and workspace request budgets. |
