@@ -3,7 +3,6 @@
 import type {Incident, MetricSeriesPoint, Metrics, Run} from "../lib/api";
 import {
   formatBytes,
-  formatDate,
   formatDateTime,
   formatDuration,
   formatPercent,
@@ -26,8 +25,8 @@ const STATUS_OPTIONS = [
   "RUNNING",
 ] as const;
 
-export function FilterBar() {
-  const {t, overview, filters, setFilters, resetFilters, refreshData} = useApp();
+export function FilterBar({showRunStatus = true}: {showRunStatus?: boolean}) {
+  const {t, overview, filters, setFilters, resetFilters} = useApp();
   const stores = overview?.stores ?? [];
   const journeys = (overview?.journeys ?? []).filter(
     (journey) => !filters.store || journey.store_id === filters.store,
@@ -79,8 +78,8 @@ export function FilterBar() {
           ))}
         </select>
       </div>
-      <div className="filter-field">
-        <label htmlFor="filter-status">{t("common.status")}</label>
+      {showRunStatus ? <div className="filter-field">
+        <label htmlFor="filter-status">{t("dashboard.runStatus")}</label>
         <select
           id="filter-status"
           value={filters.status}
@@ -92,7 +91,7 @@ export function FilterBar() {
             </option>
           ))}
         </select>
-      </div>
+      </div> : null}
       <div className="filter-field">
         <label htmlFor="filter-engine">{t("monitor.engine")}</label>
         <select id="filter-engine" value={filters.engine??""} onChange={e=>setFilters({engine:e.target.value})}>
@@ -104,10 +103,6 @@ export function FilterBar() {
         <button type="button" className="btn btn-ghost btn-small" onClick={resetFilters}>
           <Icon name="x" />
           {t("dashboard.resetFilters")}
-        </button>
-        <button type="button" className="btn btn-secondary btn-small" onClick={refreshData}>
-          <Icon name="refresh" />
-          {t("common.refresh")}
         </button>
       </div>
     </section>
@@ -167,7 +162,7 @@ export function RunTable({runs, compact = false}: {runs: Run[]; compact?: boolea
                 <a className="row-link" href={`#/runs/${encodeURIComponent(run.id)}`}>
                   {journeyName(run.journey_id, t, journeys)}
                 </a>
-                <span className="row-sub">{run.engine} · {t("journeys.revision", {revision: run.revision})}</span>
+                <span className="row-sub">{run.engine} · {kindLabel(run.kind, t)} · {t("journeys.revision", {revision: run.revision})}</span>
               </td>
               {compact ? null : <td>{storeName(run.store_id, t, stores)}</td>}
               <td className="nowrap">{formatDateTime(run.queued_at, tag)}</td>
@@ -208,7 +203,7 @@ export function IncidentTable({incidents}: {incidents: Incident[]}) {
           <tr>
             <th scope="col">{t("common.status")}</th>
             <th scope="col">{t("common.journey")}</th>
-            <th scope="col">{t("incidents.occurrences")}</th>
+            <th scope="col">{t("incidents.lifetime")}</th>
             <th scope="col">{t("incidents.lastSeen")}</th>
             <th scope="col">{t("incidents.acked")}</th>
             <th scope="col">
@@ -304,7 +299,7 @@ export function MetricGrid({metrics}: {metrics: Metrics}) {
       />
       <Stat
         label={t("dashboard.totalRuns")}
-        value={formatNumber(metrics.total, tag)}
+        value={formatNumber(metrics.measured, tag)}
         hint={t("dashboard.measuredNote")}
       />
       <Stat
@@ -315,6 +310,7 @@ export function MetricGrid({metrics}: {metrics: Metrics}) {
       <Stat
         label={t("dashboard.openIncidents")}
         value={formatNumber(metrics.open_incidents, tag)}
+        hint={t("dashboard.openHint")}
         tone={numberValue(metrics.open_incidents) ? "bad" : "ok"}
       />
       <Stat
@@ -342,7 +338,16 @@ function pointNumber(point: MetricSeriesPoint, key: "total" | "failed"): number 
 }
 
 export function TrendChart({series}: {series: MetricSeriesPoint[]}) {
-  const {t, tag} = useApp();
+  const {t, tag, filters} = useApp();
+  // UTC bucket starts are not local event timestamps.
+  const timestamp = new Intl.DateTimeFormat(tag, {
+    timeZone: "UTC", dateStyle: "medium", timeStyle: "short",
+  });
+  const axis = new Intl.DateTimeFormat(tag, {
+    timeZone: "UTC", ...(filters.days === 1
+      ? {hour: "2-digit", minute: "2-digit", hourCycle: "h23"}
+      : {month: "short", day: "numeric"}),
+  });
   const ordered = [...series].sort(
     (left, right) => new Date(left.at).getTime() - new Date(right.at).getTime(),
   );
@@ -417,7 +422,7 @@ export function TrendChart({series}: {series: MetricSeriesPoint[]}) {
           return (
             <g key={point.at}>
               <title>
-                {`${formatDateTime(point.at, tag)} · ${t("dashboard.total")}: ${total} · ${t(
+                {`${timestamp.format(new Date(point.at))} UTC · ${t("dashboard.total")}: ${total} · ${t(
                   "dashboard.failed",
                 )}: ${failed}`}
               </title>
@@ -446,7 +451,7 @@ export function TrendChart({series}: {series: MetricSeriesPoint[]}) {
                   textAnchor="middle"
                   className="chart-axis"
                 >
-                  {formatDate(point.at, tag)}
+                  {axis.format(new Date(point.at))}
                 </text>
               ) : null}
             </g>
@@ -467,7 +472,7 @@ export function TrendChart({series}: {series: MetricSeriesPoint[]}) {
             <tbody>
               {ordered.map((point) => (
                 <tr key={point.at}>
-                  <td>{formatDateTime(point.at, tag)}</td>
+                  <td>{timestamp.format(new Date(point.at))} UTC</td>
                   <td>{formatNumber(point.total, tag)}</td>
                   <td>{formatNumber(point.failed, tag)}</td>
                 </tr>
@@ -480,16 +485,19 @@ export function TrendChart({series}: {series: MetricSeriesPoint[]}) {
   );
 }
 
+export function kindLabel(kind: string, t: ReturnType<typeof useApp>["t"]) {
+  switch (kind.toUpperCase()) {
+    case "SCHEDULED": return t("runs.kindScheduled");
+    case "MANUAL": return t("runs.kindManual");
+    case "RETRY": return t("runs.kindRetry");
+    case "DERIVED": return t("runs.kindDerived");
+    case "PREVIEW": return t("runs.kindPreview");
+    default: return titleCase(kind);
+  }
+}
+
 export function KindBadge({kind, t}: {kind: string; t: ReturnType<typeof useApp>["t"]}) {
-  const key =
-    kind === "scheduled"
-      ? "runs.kindScheduled"
-      : kind === "manual"
-        ? "runs.kindManual"
-        : kind === "retry"
-          ? "runs.kindRetry"
-          : null;
-  return <Badge tone="info">{key ? t(key) : titleCase(kind)}</Badge>;
+  return <Badge tone="info">{kindLabel(kind, t)}</Badge>;
 }
 
 export function stepOutcomeLabel(

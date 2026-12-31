@@ -111,6 +111,8 @@ export type WorstJourney = {name: string; failed: number | string};
 
 export type Metrics = {
   total: number | string;
+  measured: number;
+  workspace_open_incidents: number;
   success: number | string | null;
   availability: number | string | null;
   coverage: number | string | null;

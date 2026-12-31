@@ -33,7 +33,7 @@ For **Equals**, **Not equal** or **One of**, choose the value type explicitly.
 Text `10` does not match number `10`. Each option in a list has its own
 type, so a comma inside a product name is not a separator.
 Use **Edit definition** to change the schedule, switch to **Paused**, or return
-to **Manual only**. API credentials must first be created for a verified HTTPS
+to **Manual**. API credentials must first be created for a verified HTTPS
 destination on a journey detail page. Never put a credential in the query or
 assertion fields.
 
@@ -44,9 +44,22 @@ select a trigger and set cooldown and maximum depth. Use a different engine
 to compare results. A successful secondary check does not erase an original
 failure. Follow **Related runs** to inspect both sides.
 
-The dashboard engine filter applies to headline execution metrics and run
-history. Engine groups compare the full selected window; request balances
-are workspace-wide. An empty schedule has no coverage percentage.
+## Read the dashboard
+
+Select the logical monitor type, not the physical resource. For example,
+select **HYBRID** to see a checkout and its HTTP, API and Browser usage.
+Those segments are not three extra runs. Previews and confirmations can
+consume resources without contributing another primary measurement.
+
+**Run list status** changes the rows shown, not the denominator of success
+or availability. Coverage compares measured checks with expected schedule
+slots; no expected slots means no percentage. Time ranges roll backwards
+from the current instant. Trend labels refer to UTC buckets.
+
+The open incident count includes incidents that started before the selected
+range and are still open. The navigation badge counts the entire workspace.
+Active inventory, period quotas and cost forecasts are also workspace-wide.
+See the [metric matrix](../architecture/metrics-semantics.md) for exclusions.
 
 ## Local evidence
 

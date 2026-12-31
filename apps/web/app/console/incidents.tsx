@@ -19,7 +19,7 @@ import {
   PageHeader,
   StatusBadge,
 } from "../lib/ui";
-import {IncidentTable} from "./shared";
+import {FilterBar, IncidentTable} from "./shared";
 import {statusLabel, useApp} from "./context";
 
 export function IncidentsView() {
@@ -42,7 +42,7 @@ export function IncidentsView() {
 
   const incidents = overview?.incidents ?? [];
   const visible = incidents.filter((incident) => {
-    if (view === "open") return incident.status === "OPEN";
+    if (view === "open") return incident.status === "OPEN" || incident.status === "RECOVERING";
     if (view === "resolved") return incident.status === "RESOLVED";
     return true;
   });
@@ -69,6 +69,7 @@ export function IncidentsView() {
           </button>
         }
       />
+      <FilterBar showRunStatus={false} />
       <div className="filter-bar">
         <div className="filter-field">
           <label htmlFor="incident-view">{t("common.filter")}</label>
@@ -84,7 +85,7 @@ export function IncidentsView() {
         </div>
         <p className="list-meta">
           {t("incidents.openCount", {
-            count: incidents.filter((incident) => incident.status === "OPEN").length,
+            count: overview.metrics.open_incidents,
           })}
         </p>
       </div>

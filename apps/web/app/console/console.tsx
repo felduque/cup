@@ -242,7 +242,7 @@ function AppShell({route, children}: {route: Route; children: ReactNode}) {
     overview,
     signOut,
   } = useApp();
-  const openIncidents = overview?.incidents.filter((incident) => incident.status === "OPEN").length ?? 0;
+  const openIncidents = overview?.metrics.workspace_open_incidents ?? 0;
   const active = new Set<RouteName>([route.name]);
 
   if (!workspace) return <OnboardingEmpty />;
@@ -299,7 +299,7 @@ function AppShell({route, children}: {route: Route; children: ReactNode}) {
                         <Icon name={item.icon} />
                         <span>{t(item.label)}</span>
                         {item.label === "nav.incidents" && openIncidents > 0 ? (
-                          <span className="nav-count">{openIncidents}</span>
+                          <span className="nav-count" title={t("incidents.workspaceCount")}>{openIncidents}</span>
                         ) : null}
                       </a>
                     </li>

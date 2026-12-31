@@ -12,7 +12,10 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 	const h = await harness(t);
 	const browser = await chromium.launch({ chromiumSandbox: true });
 	t.after(() => browser.close());
-	const page = await browser.newPage({ locale: "en-US" });
+	const page = await browser.newPage({
+		locale: "en-US",
+		timezoneId: "America/Los_Angeles",
+	});
 	page.setDefaultTimeout(8000);
 	const errors: string[] = [];
 	page.on("pageerror", (error) => errors.push(error.name));
@@ -120,6 +123,17 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 		h.fixture.token = token;
 		await save("Verify domain", /\/verify$/);
 		await page.getByText("Verified", { exact: true }).first().waitFor();
+		await visit("dashboard");
+		await page.getByText("Runs measured", { exact: true }).waitFor();
+		assert.equal(
+			await page
+				.locator("article")
+				.filter({ hasText: /^Availability/ })
+				.locator(".stat-value")
+				.innerText(),
+			"No data",
+		);
+		assert.equal(await page.getByText("No reliability data yet").count(), 0);
 		for (const role of ["execution", "scheduler"]) {
 			const child = spawn(
 				process.execPath,
@@ -269,14 +283,16 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 		assert.equal(await field("Frequency").inputValue(), "5");
 		await save("Save revision", /\/journeys\/[\w-]+$/);
 		assert.deepEqual(await scheduleRow(http), { active: false, minutes: 5 });
-		await page.reload();
+		await page.waitForURL(`**/#/journeys/${http}`);
+		await visit(`journeys/${http}/edit`);
 		await field("Run schedule").waitFor();
 		assert.equal(await field("Run schedule").inputValue(), "paused");
 		assert.equal(await field("Frequency").inputValue(), "5");
 		await field("Run schedule").selectOption("manual");
 		await save("Save revision", /\/journeys\/[\w-]+$/);
 		assert.deepEqual(await scheduleRow(http), { active: true, minutes: null });
-		await page.reload();
+		await page.waitForURL(`**/#/journeys/${http}`);
+		await visit(`journeys/${http}/edit`);
 		await field("Run schedule").waitFor();
 		assert.equal(await field("Run schedule").inputValue(), "manual");
 		assert.equal(await page.getByLabel("Frequency", { exact: true }).count(), 0);
@@ -286,15 +302,55 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 			.first()
 			.waitFor();
 		await page.locator(`a.row-link[href="#/runs/${checkout.id}"]`).waitFor();
+		const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+		assert.equal(await refresh.count(), 1);
 		await screenshot("run-history");
 		await visit("dashboard");
 		const filtered = page.waitForResponse(
 			(r) => r.url().includes("overview?") && r.url().includes("engine=HYBRID"),
 		);
 		await field("Monitor type").first().selectOption("HYBRID");
-		assert.equal((await filtered).status(), 200);
+		const response = await filtered;
+		assert.equal(response.status(), 200);
+		const snapshot = await response.json();
+		assert.equal(snapshot.metrics.measured, 1);
+		assert.ok(snapshot.metrics.total > snapshot.metrics.measured);
 		await page.getByText("Request budget", { exact: true }).waitFor();
+		await page
+			.getByText(/Workspace quotas/)
+			.first()
+			.waitFor();
+		await page
+			.locator("article")
+			.filter({ hasText: "Runs measured" })
+			.locator(".stat-value")
+			.filter({ hasText: /^1$/ })
+			.waitFor();
+		assert.equal(await refresh.count(), 1);
+		assert.equal(await page.getByText("Active stores · workspace").count(), 1);
+		const bucket = new Date(snapshot.metrics.series[0].at);
+		const utcDate = new Intl.DateTimeFormat("en-US", {
+			timeZone: "UTC",
+			dateStyle: "medium",
+		}).format(bucket);
+		assert.ok(
+			(
+				await page.locator(".trend-chart title").first().textContent()
+			)?.startsWith(utcDate),
+		);
 		await screenshot("engine-dashboard");
+		const failedOnly = page.waitForResponse(
+			(r) => r.url().includes("overview?") && r.url().includes("status=FAILED"),
+		);
+		await field("Run list status").selectOption("FAILED");
+		const failureSnapshot = await (await failedOnly).json();
+		assert.deepEqual(failureSnapshot.runs, []);
+		assert.equal(failureSnapshot.metrics.success, snapshot.metrics.success);
+		assert.equal(failureSnapshot.metrics.measured, 1);
+		assert.deepEqual(
+			failureSnapshot.consumption.network,
+			snapshot.consumption.network,
+		);
 		await page
 			.getByRole("button", { name: /^Theme:/ })
 			.first()
@@ -302,6 +358,10 @@ test("visual multi-engine checkout, confirmation, history and bilingual dashboar
 		await click("Language: Español");
 		await page
 			.getByText("Presupuesto de solicitudes", { exact: true })
+			.waitFor();
+		await page
+			.getByText(/Cuotas del espacio de trabajo/)
+			.first()
 			.waitFor();
 		await page.setViewportSize({ width: 390, height: 844 });
 		await visit(`journeys/${hybrid}/edit`);

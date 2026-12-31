@@ -12,11 +12,11 @@ import {
   formatNumber,
   formatPercent,
   numberValue,
-  titleCase,
 } from "../lib/format";
 import type {MessageKey} from "../lib/i18n";
 import {Badge, Card, EmptyState, Notice, Stat} from "../lib/ui";
 import {useApp} from "./context";
+import {kindLabel} from "./shared";
 
 const LABELS: Record<string, MessageKey> = {
   coverage: "monitoring.indicatorCoverage",
@@ -52,7 +52,7 @@ function IndicatorRow({entry}: {entry: MonitoringIndicator}) {
     <div>
       <dt>{t(LABELS[entry.key] ?? "monitoring.indicators")}</dt>
       <dd>
-        {value}{" "}
+        {entry.value === null ? "—" : value}{" "}
         <Badge
           tone={entry.ok === null ? "neutral" : entry.ok ? "ok" : "warn"}
         >
@@ -114,7 +114,7 @@ function ConsumptionCard({data}: {data: Consumption}) {
   return (
     <Card
       title={t("monitoring.consumption")}
-      description={t("monitoring.consumptionHint")}
+      description={t("monitoring.consumptionHint", {hours: data.period_hours})}
     >
       {data.warning ? (
         <Notice tone="warn" title={t("monitoring.budgetWarning")}>
@@ -151,10 +151,6 @@ function ConsumptionCard({data}: {data: Consumption}) {
           </dd>
         </div>
         <div>
-          <dt>{t("monitoring.actual")}</dt>
-          <dd>{formatDuration(data.actual.browser_ms)}</dd>
-        </div>
-        <div>
           <dt>{t("monitoring.rates")}</dt>
           <dd>
             {rates.per_run === null
@@ -171,6 +167,7 @@ function ConsumptionCard({data}: {data: Consumption}) {
         </div>
       </dl>
       <p className="hint">{t("monitoring.notInvoiced")}</p>
+      <p>{t("monitoring.actual")}: {formatDuration(data.actual.browser_ms)}</p>
     </Card>
   );
 }
@@ -292,7 +289,7 @@ export function OperationalPanels() {
         </Card>
         <ConsumptionCard data={overview.consumption} />
       </div>
-      <Card title={t("monitor.balance")}>
+      <Card title={t("monitor.balance")} description={t("monitoring.networkScope", {hours: overview.consumption.period_hours})}>
         <div className="split-grid">
           {(["HTTP","API"] as const).map(engine=>{
             const balance=overview.consumption.network[engine];
@@ -303,7 +300,8 @@ export function OperationalPanels() {
           })}
         </div>
       </Card>
-      <Card title={t("monitor.engine")}>
+      {dimensions.engines.length > 0 ? (
+      <Card title={t("monitor.engine")} description={t("monitoring.engineScope")}>
         <div className="table-wrap"><table>
           <thead><tr>{[t("monitor.engine"),t("nav.runs"),"P95","HTTP","API",t("monitor.launches"),t("monitor.transfer")].map(head=><th key={head} scope="col">{head}</th>)}</tr></thead>
           <tbody>{dimensions.engines.map(group=><tr key={group.engine}>
@@ -311,10 +309,10 @@ export function OperationalPanels() {
             <td>{group.http_requests}</td><td>{group.api_requests}</td><td>{group.browser_launches}</td><td>{formatBytes(group.transfer_bytes)}</td>
           </tr>)}</tbody>
         </table></div>
-      </Card>
+      </Card>) : null}
       <Card title={t("monitoring.dimensions")}>
         <GroupTable rows={dimensions.journeys} />
-        <details className="data-table">
+        {dimensions.runs.length > 0 ? <details className="data-table">
           <summary>{t("monitoring.perRun")}</summary>
           <div className="table-wrap">
             <table>
@@ -331,10 +329,8 @@ export function OperationalPanels() {
               <tbody>
                 {dimensions.runs.slice(0, 5).map((row) => (
                   <tr key={row.id}>
-                    <td>{titleCase(row.kind)}</td>
-                    <td>
-                      {row.browser} · {row.engine}
-                    </td>
+                    <td>{kindLabel(row.kind, t)}</td>
+                    <td>{row.engine === "BROWSER" ? `${row.browser} · ${row.engine}` : row.engine}</td>
                     <td className="nowrap">
                       {formatDuration(row.consumed_ms)}
                     </td>
@@ -348,7 +344,7 @@ export function OperationalPanels() {
               </tbody>
             </table>
           </div>
-        </details>
+        </details> : null}
       </Card>
     </>
   );
