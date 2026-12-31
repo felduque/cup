@@ -59,7 +59,7 @@ function numberField(value: string, fallback: number): number {
 }
 
 export function JourneyEditorView({journeyId}: {journeyId: string}) {
-  const {t, overview, canWrite, workspaceId, refreshData, dataState, dataError} = useApp();
+  const {t, overview, canWrite, workspaceId, refreshData, invalidateOverview, dataState, dataError} = useApp();
   const journey = overview?.journeys.find((item) => item.id === journeyId);
   const secrets = overview?.secrets.filter(s=>!s.origin) ?? [];
   const [rules,setRules]=useState<Confirmation[]>([]);
@@ -231,7 +231,7 @@ export function JourneyEditorView({journeyId}: {journeyId: string}) {
         confirmations:rules,
       });
       setSavedNotice(t("journeys.savedDetail", {revision: activeJourney.revision + 1}));
-      refreshData();
+      invalidateOverview();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("error.saveFailed"));
     } finally {

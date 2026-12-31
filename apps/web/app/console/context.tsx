@@ -45,6 +45,7 @@ type AppValue = {
   setFilters: (patch: Partial<OverviewFilters>) => void;
   resetFilters: () => void;
   refreshData: () => void;
+  invalidateOverview: () => void;
   refreshMe: () => Promise<Me | null>;
   selectWorkspace: (id: string) => void;
   signOut: () => Promise<void>;
@@ -229,6 +230,14 @@ export function AppProvider({children}: {children: ReactNode}) {
     setRefreshTick((tick) => tick + 1);
   }, []);
 
+  // After a revision write, a newly opened editor must not seed its draft
+  // from the previous revision while the replacement overview is in flight.
+  const invalidateOverview = useCallback(() => {
+    setOverview(null);
+    setDataState("loading");
+    refreshData();
+  }, [refreshData]);
+
   const selectWorkspace = useCallback((id: string) => {
     setOverview(null);
     setDataState("loading");
@@ -298,6 +307,7 @@ export function AppProvider({children}: {children: ReactNode}) {
       setFilters,
       resetFilters,
       refreshData,
+      invalidateOverview,
       refreshMe,
       selectWorkspace,
       signOut,
@@ -324,6 +334,7 @@ export function AppProvider({children}: {children: ReactNode}) {
       setFilters,
       resetFilters,
       refreshData,
+      invalidateOverview,
       refreshMe,
       selectWorkspace,
       signOut,

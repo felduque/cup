@@ -192,6 +192,7 @@ export function JourneyCreateView({editing}:{editing?:Journey}={}) {
     canWrite,
     workspaceId,
     refreshData,
+    invalidateOverview,
     navigate,
     dataState,
     dataError,
@@ -244,7 +245,7 @@ export function JourneyCreateView({editing}:{editing?:Journey}={}) {
         definition: draft??sealDefinition(definition),
         confirmations:rules,
       });
-      refreshData();
+      invalidateOverview();
       if(editing)navigate(`journeys/${editing.id}`);
       else if ("id" in result) navigate(`journeys/${result.id}${draft?"":"/edit"}`);
       else navigate("journeys");
