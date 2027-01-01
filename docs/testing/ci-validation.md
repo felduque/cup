@@ -50,6 +50,21 @@ manual-only expensive gates. No hosted pass is inferred from local tests.
 
 ## Normal CI gate
 
+At `539f98a`, [push](https://github.com/felduque/cup/actions/runs/53096029242)
+and [PR](https://github.com/felduque/cup/actions/runs/53096035129) passed the
+monitoring percentile and all 55 integration entries, then failed before
+the first checkout page opened: the cached headless shell reported
+`No usable sandbox!` on Ubuntu 24.04.
+
+For `tests/e2e.ts` only, the Linux `ci` workflow now selects Playwright's
+`chrome` channel. The [runner image](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md)
+includes Chrome stable, whose installed path is covered by
+[Ubuntu's Chrome profile](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md).
+The version follows the image and is logged on launch. A missing browser or
+unavailable sandbox fails the test. Local and manual checkout runs retain
+the pinned Playwright browser. Both paths require `chromiumSandbox: true`;
+no host policy, worker settings, triggers or test scenarios change.
+
 The normal job installs Node 24 and pnpm 10.34.10, installs dependencies with
 `pnpm install --frozen-lockfile`, installs the pinned Playwright Chromium
 shell, validates the workflow contract, and runs:

@@ -4,12 +4,19 @@ import assert from "node:assert/strict";
 import { harness } from "./support.ts";
 import { steps, storeUrl } from "./store.ts";
 import { verifyLifecycle } from "./acceptance.ts";
+import { checkoutBrowser } from "./e2e-browser.ts";
 
 test("visual checkout monitor, incident and automatic recovery", {
 	timeout: 120000,
 }, async (t) => {
 	const h = await harness(t);
-	const browser = await chromium.launch({ chromiumSandbox: true });
+	const options = checkoutBrowser(
+		process.platform,
+		process.env.GITHUB_ACTIONS,
+		process.env.GITHUB_WORKFLOW,
+	);
+	const browser = await chromium.launch(options);
+	console.info(`Checkout browser: ${options.channel ?? "chromium"} ${browser.version()}, sandbox required`);
 	t.after(() => browser.close());
 	const page = await browser.newPage({ locale: "en-US" });
 	page.setDefaultTimeout(7000);
