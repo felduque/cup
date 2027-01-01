@@ -3,6 +3,7 @@ import { createServer, connect } from "node:net";
 import { once } from "node:events";
 import { z } from "zod";
 import { db } from "../../packages/database/index.ts";
+import { schemaStatus } from "../../packages/database/schema.ts";
 import {
 	beat,
 	identity,
@@ -15,6 +16,7 @@ import { dispatch } from "./scheduler.ts";
 import { deliver } from "./alerts.ts";
 import { progress } from "./health.ts";
 import { profile } from "../../packages/automation-engine/profile.ts";
+import type { EngineKind } from "../../packages/contracts/execution.ts";
 
 // The API is not a worker command: it owns its own lifetime in apps/api/main.ts.
 export type WorkerRole = Exclude<Role, "api">;
@@ -83,6 +85,9 @@ async function bridge(max: number) {
 
 export async function start(role: WorkerRole) {
 	const config = configuration(role);
+	progress(role, false);
+	const status = await schemaStatus();
+	if (status !== "READY") throw Error(status);
 	const mode = process.env.CRP_GOVERNOR;
 	const guard = role === "execution" && mode && mode !== "off"
 		? (await import("../../infra/scripts/governor.mjs")).governor(
@@ -91,6 +96,15 @@ export async function start(role: WorkerRole) {
 		)
 		: undefined;
 	const worker: Worker = identity(role, config.slots);
+	const lanes = role === "execution" ? [
+		{engine:"HTTP" as const,count:number("HTTP_SLOTS",1,8)},
+		{engine:"API" as const,count:number("API_SLOTS",1,8)},
+		{engine:"HYBRID" as const,count:number("HYBRID_SLOTS",1,8)},
+	] : [];
+	for (const lane of lanes) {
+		worker.capabilities = [...worker.capabilities,lane.engine];
+		worker.capacity += lane.count;
+	}
 	let state: State = "ready";
 	let stopping = false;
 	let occupied = 0;
@@ -134,11 +148,12 @@ export async function start(role: WorkerRole) {
 			})(),
 			"loop",
 		);
-	async function slot(index: number) {
+	async function slot(index: number, engine: EngineKind = "BROWSER") {
+		const governor = engine==="BROWSER" ? guard : undefined;
 		const enabled = process.env.CRP_PROFILE === "1";
 		let released = performance.now();
 		while (!stopping) {
-			const reservation = guard?.acquire(state);
+			const reservation = governor?.acquire(state);
 			if (reservation?.reason) {
 				log("capacity.deferred", { slot: index, reason: reservation.reason });
 				await nap(config.pollMs);
@@ -148,7 +163,7 @@ export async function start(role: WorkerRole) {
 			try {
 				idle = await attempt();
 			} finally {
-				if (reservation?.token) guard?.release(reservation.token);
+				if (reservation?.token) governor?.release(reservation.token);
 			}
 			if (idle) await nap(config.pollMs);
 		}
@@ -158,21 +173,21 @@ export async function start(role: WorkerRole) {
 			const times: Record<string, number> | undefined = enabled ? {} : undefined;
 			const poll = performance.now();
 			try {
-				lease = await profile(times, () => claim(worker.id, index));
+				lease = await profile(times, () => claim(worker.id, index,engine));
 			} catch {
 				failure("claim");
-				guard?.feedback(performance.now() - poll, undefined, true);
+				governor?.feedback(performance.now() - poll, undefined, true);
 				await mark(false);
 				return true;
 			}
 			const acquired = performance.now();
 			await mark(true);
 			if (!lease) {
-				guard?.feedback(acquired - poll, 0, false);
+				governor?.feedback(acquired - poll, 0, false);
 				return true;
 			}
 			occupied++;
-			log("execute", { slot: index, execution: lease.id });
+			log("execute", { slot: index, engine, execution: lease.id });
 			const execution = performance.now();
 			const job = lease;
 			try {
@@ -181,22 +196,22 @@ export async function start(role: WorkerRole) {
 				} finally {
 					if (times) times.execution = performance.now() - execution;
 				}
-				if (guard) {
+				if (governor) {
 					try {
 						const { rows } = await db.query(
 							`select status='INFRA_ERROR' failed,
 							exists(select 1 from executions where status='QUEUED') pending
 							from executions where id=$1`, [job.id],
 						);
-						guard.feedback(acquired - poll, Number(rows[0]?.pending ?? false), rows[0]?.failed ?? true);
+						governor.feedback(acquired - poll, Number(rows[0]?.pending ?? false), rows[0]?.failed ?? true);
 					} catch {
-						guard.feedback(acquired - poll, undefined, true);
+						governor.feedback(acquired - poll, undefined, true);
 						failure("capacity.feedback");
 					}
 				}
 				await mark(true);
 			} catch {
-				guard?.feedback(acquired - poll, undefined, true);
+				governor?.feedback(acquired - poll, undefined, true);
 				failure("perform");
 				await mark(false);
 			} finally {
@@ -246,6 +261,8 @@ export async function start(role: WorkerRole) {
 			await bridge(config.slots);
 		for (let index = 0; index < config.slots; index++)
 			run(slot(index), "slot");
+		for (const lane of lanes)
+			for (let index=0; index<lane.count; index++) run(slot(index,lane.engine),"slot");
 		run(
 			(async () => {
 				while (!stopping) {

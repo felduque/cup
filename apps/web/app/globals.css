@@ -1314,6 +1314,23 @@ fieldset[disabled] {
   opacity: 0.85;
 }
 
+.monitor-panel {
+  display: grid;
+  gap: 1rem;
+  margin-block: 1rem;
+  padding: clamp(.75rem, 2vw, 1.25rem);
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  overflow-wrap: anywhere;
+}
+.monitor-panel legend { font-weight: 650; padding-inline: .5rem; }
+.monitor-panel .form-actions { flex-wrap: wrap; }
+.monitor-panel .field { min-width: 0; }
+.monitor-panel :is(input,select,textarea,button) { max-width: 100%; }
+@media (max-width: 680px) {
+  .monitor-panel .form-grid { grid-template-columns: minmax(0,1fr); }
+}
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

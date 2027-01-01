@@ -7,7 +7,7 @@ import {OperationalPanels} from "./monitoring";
 import {FilterBar, IncidentTable, MetricGrid, RunTable, TrendChart} from "./shared";
 
 export function DashboardView() {
-  const {t, overview, dataState, dataError, refreshData, canWrite} = useApp();
+  const {t, overview, dataState, dataError, refreshData, canWrite, filters} = useApp();
 
   if (!overview && (dataState === "loading" || dataState === "idle")) {
     return (
@@ -37,7 +37,6 @@ export function DashboardView() {
   }
 
   const {metrics, stores, journeys, runs, incidents} = overview;
-  const measured = numberValue(metrics.total) ?? 0;
 
   return (
     <div className="view">
@@ -88,7 +87,6 @@ export function DashboardView() {
       ) : (
         <>
           <MetricGrid metrics={metrics} />
-          <p className="metric-note">{t("dashboard.measuredNote")}</p>
           <OperationalPanels />
           <div className="split-grid split-grid-wide">
             <TrendChart series={metrics.series} />
@@ -129,7 +127,7 @@ export function DashboardView() {
           </div>
           <div className="split-grid">
             <Card
-              title={t("dashboard.recentRuns")}
+              title={filters.page === 1 ? t("dashboard.recentRuns") : `${t("nav.runs")} · ${t("common.page")} ${filters.page}`}
               actions={
                 <a className="btn btn-ghost btn-small" href="#/runs">
                   {t("common.view")}
@@ -151,11 +149,6 @@ export function DashboardView() {
               <IncidentTable incidents={incidents.slice(0, 6)} />
             </Card>
           </div>
-          {measured === 0 ? (
-            <Notice tone="info" title={t("dashboard.emptyTitle")}>
-              {t("dashboard.emptyBody")}
-            </Notice>
-          ) : null}
         </>
       )}
     </div>

@@ -1,3 +1,4 @@
+import type {Confirmation} from "./monitor-editor";
 export type Role = "OWNER" | "ADMIN" | "VIEWER";
 export type Environment = "production" | "staging";
 export type RunStatus =
@@ -44,6 +45,7 @@ export type Store = {
 };
 
 export type Journey = {
+  confirmations?: Confirmation[];
   id: string;
   store_id: string;
   name: string;
@@ -56,6 +58,10 @@ export type Journey = {
 };
 
 export type Run = {
+  engine?:string;
+  correlation?:string|null;
+  trigger_reason?:string|null;
+  parent_id?:string|null;
   id: string;
   store_id: string;
   journey_id: string;
@@ -97,7 +103,7 @@ export type Delivery = {
   attempts: number;
   channel_id: string;
 };
-export type Secret = {id: string; name: string};
+export type Secret = {id: string; name: string;origin?:string|null};
 export type Member = {email: string; role: Role};
 
 export type MetricSeriesPoint = {at: string; total: number | string; failed: number | string};
@@ -105,6 +111,8 @@ export type WorstJourney = {name: string; failed: number | string};
 
 export type Metrics = {
   total: number | string;
+  measured: number;
+  workspace_open_incidents: number;
   success: number | string | null;
   availability: number | string | null;
   coverage: number | string | null;
@@ -221,6 +229,7 @@ export type Monitoring = {
   };
   indicators: MonitoringIndicator[];
   dimensions: {
+    engines: {engine:string;runs:number;p95_ms:number|null;http_requests:number;api_requests:number;browser_launches:number;transfer_bytes:number}[];
     runs: DimensionRun[];
     stores: DimensionGroup[];
     journeys: DimensionGroup[];
@@ -229,6 +238,7 @@ export type Monitoring = {
 };
 
 export type Consumption = {
+  network:Record<"HTTP"|"API",{limit:number;used:number;reserved:number;available:number}>;
   period_hours: number;
   warning: boolean;
   forecast: {runs: number; estimated_ms: number; period_hours: number};
@@ -253,6 +263,10 @@ export type Consumption = {
 };
 
 export type AttemptStep = {
+  engine?:string;
+  reason?:string;
+  warning?:boolean;
+  steps?:AttemptStep[];
   id: string;
   durationMs: number;
   status: string;
@@ -270,6 +284,8 @@ export type Attempt = {
 };
 export type Artifact = {id: string; step_id: string; bytes: number};
 export type RunDetail = {
+  related:Run[];
+  usage?:{http_requests:number;api_requests:number;browser_ms:number;browser_launches:number;transfer_bytes:string};
   run: Run;
   definition: unknown;
   attempts: Attempt[];
@@ -279,6 +295,7 @@ export type IncidentEvent = {kind: string; at: string; run_id: string | null};
 export type IncidentDetail = {incident: Incident; events: IncidentEvent[]};
 
 export type OverviewFilters = {
+  engine?:string;
   days: 1 | 7 | 30;
   store: string;
   journey: string;
@@ -372,6 +389,7 @@ export function overviewPath(workspaceId: string, filters: OverviewFilters): str
   if (filters.store) params.set("store", filters.store);
   if (filters.journey) params.set("journey", filters.journey);
   if (filters.status) params.set("status", filters.status);
+  if (filters.engine) params.set("engine",filters.engine);
   params.set("page", String(filters.page));
   return `/api/w/${encodeURIComponent(workspaceId)}/overview?${params.toString()}`;
 }
@@ -432,6 +450,7 @@ export function verifyDomain(workspaceId: string, id: string): Promise<{ok: true
 }
 
 export type JourneyInput = {
+  confirmations?:Confirmation[];
   storeId: string;
   name: string;
   description: string;
@@ -460,7 +479,7 @@ export function runJourney(
 }
 export function createSecret(
   workspaceId: string,
-  input: {name: string; value: string},
+  input: {name: string; value: string;storeId?:string},
 ): Promise<{id: string}> {
   return post(`/api/w/${encodeURIComponent(workspaceId)}/secrets`, input);
 }

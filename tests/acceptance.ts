@@ -24,7 +24,14 @@ export async function verifyLifecycle(h: Services, page: Page) {
 	assert.equal(initial.runs[0].kind, "MANUAL");
 	assert.equal(initial.channels[0].kind, "SMTP");
 	h.mail.length = 0;
+	// The initial hash-based offset can be just one second. Keep the manual
+	// tick separate from the four explicitly triggered schedule slots below.
+	await h.db.query(
+		"update schedules set next_at=now()+interval '5 minutes' where journey_id=$1",
+		[journey.id],
+	);
 	await h.tick();
+	assert.equal((await overview()).metrics.coverage, null);
 	const first = (await overview()).runs[0];
 	assert.equal(first.status, "PASSED", `${first.error} at ${first.step_id}`);
 	assert.equal(

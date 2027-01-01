@@ -24,14 +24,14 @@ for (const route of [
 		"POST stores/{id} name,url,timezone,environment,active,origins,assets",
 		"POST stores/{id}/archive",
 		"POST domains/{id}/verify",
-		"POST journeys storeId,name,description,active,minutes,definition",
-		"POST journeys/{id} storeId,name,description,active,minutes,definition",
+		"POST journeys storeId,name,description,active,minutes,definition,confirmations",
+		"POST journeys/{id} storeId,name,description,active,minutes,definition,confirmations",
 		"POST journeys/{id}/run until",
 		"POST runs/{id}/cancel",
 		"POST incidents/{id}/ack",
 		"POST channels kind,target,token",
 		"POST channels/{id}/test",
-		"POST secrets name,value",
+		"POST secrets name,value,storeId",
 	].map((s) => s.replace(" ", " api/w/{workspace}/")),
 ]) {
 	const [method, path, fields] = route.split(" ");
@@ -113,4 +113,4 @@ const overviewOperation = paths["/api/w/{workspace}/overview"] as {
 	get: Record<string, unknown>;
 };
 overviewOperation.get.description =
-	"Additive `monitoring` (lag, queue, omissions, reservations, reliability, configurable indicators, per-run and grouped dimensions) and `consumption` (budget, forecast, estimated rates, measured actuals) read models. Same tenant filters as the run list. `basis: \"indicator\"` thresholds are local guidance, not a service level agreement; estimates are never invoiced. See docs/planning/contracts.md.";
+	"`days`, `store`, `journey` and `engine` (BROWSER, HTTP, API, HYBRID) scope runs, headline metrics, monitoring and physical `consumption.actual`; `status` and `page` apply to the run list only. `metrics.total` counts all scoped runs, `metrics.measured` counts terminal non-PREVIEW/non-DERIVED runs, `metrics.open_incidents` is scoped and `metrics.workspace_open_incidents` is workspace-wide. The `incidents` list contains open incidents regardless of the window plus resolved incidents overlapping it, ordered open first and capped at 250. `monitoring` includes lag, queue, omissions, reservations, reliability, configurable indicators and per-store/journey/engine dimensions. `consumption` includes workspace network budgets, forecast, estimated rates and scoped measured actuals. `basis: \"indicator\"` thresholds are local guidance, not a service level agreement; estimates are never invoiced. See docs/planning/contracts.md and docs/architecture/metrics-semantics.md.";

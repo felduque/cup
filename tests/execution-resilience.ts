@@ -47,6 +47,9 @@ test("real worker processes, isolation, outage and replay", {
 			env: {
 				...process.env,
 				WORKER_SLOTS: "1",
+				HTTP_SLOTS: "1",
+				API_SLOTS: "1",
+				HYBRID_SLOTS: "1",
 				BETTER_AUTH_SECRET: undefined,
 				DATA_KEY: ["scheduler", "retention"].includes(role)
 					? undefined
@@ -63,7 +66,14 @@ test("real worker processes, isolation, outage and replay", {
 		);
 		const info = await fleet();
 		assert.equal(info.healthy, 2);
-		assert.equal(info.free, 2);
+		// Fleet capacity includes all lanes; the Browser queue below must
+		// still leave one of the three jobs waiting for a Browser slot.
+		assert.equal(info.free, 8);
+		for (const worker of info.processes) {
+			assert.equal(worker.capacity, 4);
+			for (const lane of ["HTTP", "API", "HYBRID"])
+				assert.ok(worker.capabilities.includes(lane));
+		}
 		h.fixture.mode = "slow";
 		const ids = await Promise.all(
 			paths.map(async (path) => (await api.post(path)).id),

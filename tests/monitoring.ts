@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { assertMetric } from "./metric-assertion.ts";
 import { client, harness, journeyInput, storeInput } from "./support.ts";
 
 type Indicator = {key: string; value: number | null; ok: boolean | null};
@@ -256,15 +257,15 @@ test("operational and consumption read models stay scoped and measurable", async
 	const requestEnd = Date.now();
 	const m = o.monitoring;
 	assert.equal(m.lag.samples, 3);
-	assert.equal(m.lag.p50, 2000);
-	assert.equal(m.lag.p95, 2900);
-	assert.equal(m.lag.p99, 2980);
+	assertMetric(m.lag.p50, 2000);
+	assertMetric(m.lag.p95, 2900);
+	assertMetric(m.lag.p99, 2980);
 	assert.equal(m.queue.depth, 2);
 	assert.ok(m.queue.oldest_ms >= 1_790_000 && m.queue.oldest_ms <= 1_890_000);
 	assert.equal(m.queue.claims, 4);
-	assert.ok(Math.abs(m.queue.claimed_per_hour - 4 / 24) < 1e-9);
-	assert.equal(m.queue.claim_ms.p50, 20);
-	assert.equal(m.queue.claim_ms.p95, 28.5);
+	assertMetric(m.queue.claimed_per_hour, 4 / 24);
+	assertMetric(m.queue.claim_ms.p50, 20);
+	assertMetric(m.queue.claim_ms.p95, 28.5);
 	assert.equal(m.leases.expired, 1);
 	assert.equal(m.omissions.missed, 2);
 	assert.equal(m.omissions.denied, 1);
@@ -296,7 +297,8 @@ test("operational and consumption read models stay scoped and measurable", async
 		[indicator("queue_depth").value, indicator("queue_depth").ok],
 		[2, false],
 	);
-	assert.deepEqual([indicator("lag_p95").value, indicator("lag_p95").ok], [2900, true]);
+	assertMetric(indicator("lag_p95").value, 2900);
+	assert.equal(indicator("lag_p95").ok, true);
 	assert.deepEqual(
 		[indicator("expired_leases").value, indicator("expired_leases").ok],
 		[1, false],
@@ -351,6 +353,7 @@ test("operational and consumption read models stay scoped and measurable", async
 		[scheduled, nightly, weekly].sort(),
 	);
 	assert.equal(m.dimensions.workspace.consumed_ms, 1500);
+	assert.equal(m.dimensions.workspace.engine,"BROWSER");
 
 	const c = o.consumption;
 	assert.equal(c.period_hours, 24);

@@ -296,14 +296,15 @@ function stripControlCharacters(text: string): string {
 export function redact(value: string, secrets: Iterable<string> = []): string {
   let text = String(value ?? "");
   const ordered = [...secrets]
-    .filter((secret) => typeof secret === "string" && secret.length >= 4)
+    .filter((secret) => typeof secret === "string" && secret.length > 0)
     .sort((left, right) => right.length - left.length);
   for (const secret of ordered) text = text.split(secret).join("[redacted]");
   text = text.replace(
-    /(authorization|cookie|set-cookie|token|secret|password|passwd|api[-_]?key)\s*[:=]\s*[^\s,;]+/gi,
+    /(authorization|cookie|set-cookie|token|secret(?:id)?|password|passwd|api[-_]?key|card|cvv)["']?\s*[:=][^\r\n]*/gi,
     "$1=[redacted]",
   );
-  text = stripControlCharacters(text);
+  text = stripControlCharacters(text)
+    .replace(/\bBearer\s+\S+|\b(?:\d[ -]?){13,19}\b|\b[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\b/gi,"[redacted]");
   if (text.length > MAX_DIAGNOSTIC_LENGTH) text = `${text.slice(0, MAX_DIAGNOSTIC_LENGTH - 3)}...`;
   return text;
 }
@@ -312,8 +313,7 @@ export function redact(value: string, secrets: Iterable<string> = []): string {
 export function sanitizeUrl(value: string): string {
   try {
     const url = new URL(value);
-    const path = url.pathname.length > 120 ? `${url.pathname.slice(0, 117)}...` : url.pathname;
-    return redact(`${url.protocol}//${url.host}${path}`);
+    return redact(`${url.protocol}//${url.host}`);
   } catch {
     return "[invalid-url]";
   }

@@ -2,6 +2,7 @@ import express, { type Request, type ErrorRequestHandler } from "express";
 import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import { z } from "zod";
 import { auth } from "./auth.ts";
+import { schemaStatus } from "../../packages/database/schema.ts";
 import {
 	db,
 	ensure,
@@ -16,7 +17,7 @@ import { get } from "../../packages/database/storage.ts";
 import { name, saveJourney, saveStore, stopStore, verify } from "./catalog.ts";
 import { overview, runFields } from "./overview.ts";
 import { saveChannel } from "./channels.ts";
-import { frequencies } from "../../packages/contracts/index.ts";
+import { networkFrequencies } from "../../packages/contracts/monitor.ts";
 import { openapi } from "./spec.ts";
 
 const date = z.iso.datetime({ offset: true }).nullable();
@@ -25,11 +26,18 @@ const settings = z.object({
 	failures: z.int().min(1).max(10),
 	recoveries: z.int().min(1).max(10),
 	concurrency: z.int().min(1).max(4),
-	minMinutes: z.int().refine((v) => frequencies.includes(v)),
+	minMinutes: z.int().refine((v) => networkFrequencies.includes(v)),
 	muteUntil: date,
 	maintenanceStart: date,
 	maintenanceEnd: date,
 });
+// Run history is a read-only projection. Retain the shape expected by
+// historical step renderers without disclosing a usable credential ID.
+function historyDefinition(definition: unknown) {
+	return JSON.parse(JSON.stringify(definition, (key, value) =>
+		key === "secretId" ? "00000000-0000-0000-0000-000000000000" : value,
+	));
+}
 async function scoped(c: Tx, req: Request, w: string, role: string) {
 	const [, area, raw, action, extra] = req.path.split("/");
 	ensure(extra === undefined);
@@ -59,7 +67,10 @@ async function scoped(c: Tx, req: Request, w: string, role: string) {
 					[id],
 				)
 			).rows;
-			return { run, definition, attempts, artifacts };
+			const related=await list(`select ${runFields} from executions e where e.workspace_id=$1 and
+				(e.parent_id=$2 or e.id=(select parent_id from executions where workspace_id=$1 and id=$2)) order by e.queued_at`);
+			const usage=(await c.query("select * from usage where workspace_id=$1 and run_id=$2",[w,id])).rows[0];
+			return { run, definition: historyDefinition(definition), attempts, artifacts,related,usage };
 		}
 		if (area === "artifacts" && id) {
 			ensure(
@@ -185,6 +196,7 @@ async function scoped(c: Tx, req: Request, w: string, role: string) {
 		const s = z
 			.object({
 				name,
+				storeId: z.uuid().optional(),
 				value: z
 					.string()
 					.min(1)
@@ -192,10 +204,18 @@ async function scoped(c: Tx, req: Request, w: string, role: string) {
 					.refine((v) => !/(?:\d[ -]?){13,19}/.test(v)),
 			})
 			.parse(body);
+		let destination: string | null = null;
+		if (s.storeId) {
+			const store = (await c.query(`select s.url from stores s join domains d on d.store_id=s.id and d.origin=s.url
+				where s.workspace_id=$1 and s.id=$2 and not s.archived and d.kind='interaction'
+				and d.verified_at>now()-interval '30 days'`,[w,s.storeId])).rows[0];
+			ensure(store?.url.startsWith("https:") && /^[\x21-\x7e]+$/.test(s.value),400,"Verified HTTPS store required");
+			destination = store.url;
+		}
 		return (
 			await c.query(
-				"insert into secrets(workspace_id,name,value) values($1,$2,$3) returning id",
-				[w, s.name, seal(s.value, `${w}:secret`)],
+				"insert into secrets(workspace_id,name,value,origin) values($1,$2,$3,$4) returning id",
+				[w, s.name, seal(s.value, destination ? `${w}:api:${destination}` : `${w}:secret`),destination],
 			)
 		).rows[0];
 	}
@@ -240,6 +260,14 @@ export function app() {
 	});
 	server.get("/health", (_, res) => {
 		res.json({ ok: true, instance: process.env.CRP_INSTANCE_ID ?? null });
+	});
+	server.use(async (_, res, next) => {
+		const status = await schemaStatus();
+		if (status !== "READY") {
+			res.status(503).json({ error: status });
+			return;
+		}
+		next();
 	});
 	server.get("/ready", async (_, res) => {
 		// Readiness is execution capability, not general liveness: another role's

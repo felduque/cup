@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { assertMetric } from "./metric-assertion.ts";
 import { client, harness, journeyInput, storeInput } from "./support.ts";
 
 test("scheduling lag percentiles and coverage boundaries are exact", async (t) => {
@@ -40,9 +41,9 @@ test("scheduling lag percentiles and coverage boundaries are exact", async (t) =
 	const first = await api.get(`${path}/overview?days=7`);
 	const { lag, coverage, reliability, indicators } = first.monitoring;
 	assert.equal(lag.samples, 100);
-	assert.equal(lag.p50, 50500);
-	assert.equal(lag.p95, 95050);
-	assert.equal(lag.p99, 99010);
+	assertMetric(lag.p50, 50500);
+	assertMetric(lag.p95, 95050);
+	assertMetric(lag.p99, 99010);
 	assert.equal(coverage, 100);
 	assert.equal(reliability.site, 100);
 	assert.equal(reliability.internal, 100);

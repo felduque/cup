@@ -8,8 +8,7 @@ if (!(roles as readonly string[]).includes(role)) {
 	process.exit(2);
 }
 process.env.CRP_ROLE = role;
-// Fail before advertising readiness if the execution dependency is missing.
-if (role === "execution") await import("../../packages/automation-engine/index.ts");
+// The Browser adapter loads automation only when a Browser task is acquired.
 const { start } = await import("./runtime.ts");
 const runtime = await start(role as (typeof roles)[number]);
 let closing = false;

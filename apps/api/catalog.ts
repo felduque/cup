@@ -1,6 +1,13 @@
 import { resolveTxt } from "node:dns/promises";
 import { z } from "zod";
-import { Definition, frequencies } from "../../packages/contracts/index.ts";
+import { frequencies } from "../../packages/contracts/index.ts";
+import {
+	MonitorDefinition,
+	Confirmations,
+	browserSteps,
+	tasksOf,
+	networkFrequencies,
+} from "../../packages/contracts/monitor.ts";
 import { ensure, fixture, type Tx } from "../../packages/database/index.ts";
 import { forecast } from "../../packages/database/queue.ts";
 
@@ -132,9 +139,10 @@ const journey = z.object({
 	active: z.boolean(),
 	minutes: z
 		.int()
-		.refine((n) => frequencies.includes(n))
+		.refine((n) => networkFrequencies.includes(n))
 		.nullable(),
-	definition: Definition,
+	definition: MonitorDefinition,
+	confirmations: Confirmations.optional(),
 });
 export async function saveJourney(
 	c: Tx,
@@ -143,6 +151,41 @@ export async function saveJourney(
 	body: unknown,
 ) {
 	const j = journey.parse(body);
+	const d = j.definition;
+	const network =
+		d.version === 2 && (d.task.engine === "HTTP" || d.task.engine === "API");
+	ensure(
+		network || !j.minutes || frequencies.includes(j.minutes),
+		400,
+		"Invalid configuration",
+	);
+	// Serialize graph edits so two concurrent changes cannot introduce a cycle.
+	await c.query("select id from workspaces where id=$1 for update", [w]);
+	const rules =
+		j.confirmations ??
+		(id
+			? (
+					await c.query(
+						`select v.confirmations from journeys j
+		join versions v on v.journey_id=j.id and v.revision=j.revision where j.workspace_id=$1 and j.id=$2`,
+						[w, id],
+					)
+				).rows[0]?.confirmations
+			: undefined) ??
+		[];
+	for (const rule of Confirmations.parse(rules)) {
+		const graph = await c.query(
+			`with recursive reachable(id) as (
+			select id from journeys where workspace_id=$1 and id=$2
+			union
+			select (edge->>'target')::uuid from reachable r join journeys j on j.id=r.id and j.workspace_id=$1
+			join versions v on v.journey_id=j.id and v.revision=j.revision
+			cross join lateral jsonb_array_elements(v.confirmations) edge
+		) select 1 from reachable having count(*)>0 and not coalesce(bool_or(id=$3::uuid),false)`,
+			[w, rule.target, id],
+		);
+		ensure(graph.rowCount, 400, "Invalid confirmation target or cycle");
+	}
 	const s = (
 		await c.query(
 			`select s.url,w.min_minutes from stores s join workspaces w on s.workspace_id=w.id
@@ -162,7 +205,8 @@ export async function saveJourney(
 			[j.storeId],
 		)
 	).rows.map((x) => x.origin);
-	for (const step of j.definition.steps)
+	const steps = browserSteps(d);
+	for (const step of steps)
 		if (step.action === "navigate")
 			ensure(
 				origins.includes(new URL(step.value ?? "", s.url).origin),
@@ -170,19 +214,30 @@ export async function saveJourney(
 				"Unknown origin",
 			);
 	const secrets = new Set(
-		j.definition.steps.flatMap((step) =>
-			step.secretId ? [step.secretId] : [],
-		),
+		steps.flatMap((step) => (step.secretId ? [step.secretId] : [])),
 	);
 	if (secrets.size)
 		ensure(
 			(
 				await c.query(
-					"select id from secrets where workspace_id=$1 and id=any($2::uuid[])",
+					"select id from secrets where workspace_id=$1 and id=any($2::uuid[]) and origin is null",
 					[w, [...secrets]],
 				)
 			).rowCount === secrets.size,
 		);
+	for (const task of tasksOf(d)) {
+		if (task.engine === "API" && task.auth)
+			ensure(
+				(
+					await c.query(
+						"select 1 from secrets where workspace_id=$1 and id=$2 and origin=$3",
+						[w, task.auth.secretId, s.url],
+					)
+				).rowCount,
+				400,
+				"Invalid API credential",
+			);
+	}
 	const params = [w, j.storeId, j.name, j.description, j.active];
 	const row = (
 		id
@@ -198,8 +253,8 @@ export async function saveJourney(
 	).rows[0];
 	ensure(row);
 	await c.query(
-		"insert into versions(journey_id,revision,definition) values($1,$2,$3)",
-		[row.id, row.revision, j.definition],
+		"insert into versions(journey_id,revision,definition,confirmations) values($1,$2,$3,$4)",
+		[row.id, row.revision, j.definition, JSON.stringify(rules)],
 	);
 	if (j.minutes)
 		await c.query(

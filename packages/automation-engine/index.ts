@@ -31,7 +31,6 @@ type RoleName = Parameters<Page["getByRole"]>[0];
 
 const CONNECT_TIMEOUT_MS = 15_000;
 const LAUNCH_TIMEOUT_MS = 20_000;
-const MAX_RESOURCE_TEXT = 160;
 
 /**
  * Hardening flags for the local launch path. The Chromium sandbox stays enabled: no
@@ -86,10 +85,6 @@ interface Prepared {
 function messageOf(error: unknown): string {
   if (error instanceof Error) return error.message;
   return String(error);
-}
-
-function truncate(value: string, limit = MAX_RESOURCE_TEXT): string {
-  return value.length > limit ? `${value.slice(0, limit - 3)}...` : value;
 }
 
 function pushDiagnostic(state: RunState, entry: string): void {
@@ -290,6 +285,7 @@ function requestFacts(route: Route): RequestFacts {
  * returned as a Result; the function never throws to the worker.
  */
 import { span } from "./profile.ts";
+import { capturePolicy, evidenceMasks, privacyStyle } from "./evidence.ts";
 
 export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
   const state: RunState = {
@@ -344,7 +340,7 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
     if (/net::err|ns_error/i.test(message)) {
       return new Stop("NAVIGATION_FAILED", `navigation failed for step ${step.id}`);
     }
-    return new Stop("INFRASTRUCTURE_ERROR", `step ${step.id} failed: ${truncate(message)}`);
+    return new Stop("INFRASTRUCTURE_ERROR", `step ${step.id} failed`);
   };
 
   try {
@@ -358,6 +354,7 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
     for (const secret of ready.secrets.values()) state.secrets.add(secret);
     const policy = ready.policy;
     const definition = ready.definition;
+    const evidence = capturePolicy(definition.evidence);
 
     if (runtime.nodeEnv === "production" && runtime.browserWs === undefined) {
       throw new Stop("INFRASTRUCTURE_ERROR", "BROWSER_WS is required in production");
@@ -384,7 +381,7 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
       }
     } catch (error) {
       if (error instanceof Stop) throw error;
-      throw new Stop("INFRASTRUCTURE_ERROR", `browser connection failed: ${truncate(messageOf(error))}`);
+      throw new Stop("INFRASTRUCTURE_ERROR", "browser connection failed");
     }
 
     browser.on("disconnected", () => {
@@ -415,8 +412,8 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
         reducedMotion: "reduce",
         permissions: [],
       }).finally(created);
-    } catch (error) {
-      throw new Stop("INFRASTRUCTURE_ERROR", `browser context failed: ${truncate(messageOf(error))}`);
+    } catch {
+      throw new Stop("INFRASTRUCTURE_ERROR", "browser context failed");
     }
     context.setDefaultTimeout(definition.timeoutMs);
     context.setDefaultNavigationTimeout(definition.timeoutMs);
@@ -425,9 +422,9 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
     const pageReady = span("page");
     page = await activeContext.newPage().finally(pageReady);
     const active = page;
-    active.on("pageerror", (error) => {
-      state.pageErrors.push(error.message);
-      pushDiagnostic(state, `javascript error: ${error.message}`);
+    active.on("pageerror", () => {
+      state.pageErrors.push("page exception");
+      pushDiagnostic(state, "javascript error: page exception");
     });
     active.on("crash", () => recordFailure(state, "BROWSER_CRASH", "browser page crashed"));
     active.on("dialog", (dialog) => {
@@ -463,23 +460,15 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
     removeAbort = () => signal.removeEventListener("abort", onAbort);
 
     const capture = async (stepId: string, step: Step | undefined): Promise<void> => {
+      if (step ? !evidence.explicit : !evidence.failure) return;
       if (state.shots.length >= MAX_SHOTS) {
         pushDiagnostic(state, "screenshot skipped: count limit");
         return;
       }
-      if (masks.length > 0) {
-        for (const mask of masks) {
-          let count = 0;
-          try {
-            count = await mask.count();
-          } catch {
-            count = 0;
-          }
-          if (count === 0) {
-            pushDiagnostic(state, "screenshot skipped: secret target is unavailable for masking");
-            return;
-          }
-        }
+      const mask = await evidenceMasks(activePage(), masks);
+      if (!mask) {
+        pushDiagnostic(state, "screenshot skipped: required privacy mask unavailable");
+        return;
       }
       const budget = Math.max(1, Math.min(step?.timeoutMs ?? 6000, deadline - Date.now()));
       let png: Buffer;
@@ -489,14 +478,15 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
           type: "png" as const,
           animations: "disabled" as const,
           caret: "hide" as const,
-          mask: masks,
+          mask,
+          style: privacyStyle,
           maskColor: "#FF00FF",
           timeout: budget,
         };
         const captured = span("capture");
         png = await (step?.locator ? locate(target, step).screenshot(options) : target.screenshot(options)).finally(captured);
-      } catch (error) {
-        pushDiagnostic(state, `screenshot failed: ${messageOf(error)}`);
+      } catch {
+        pushDiagnostic(state, "screenshot failed");
         return;
       }
       if (png.length > MAX_SHOT_BYTES) {
@@ -711,8 +701,8 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
           return;
         }
         if (interactionOrigin) {
-          await applySetCookies(activeContext, new URL(facts.url).origin, response.headers).catch((error: unknown) => {
-            pushDiagnostic(state, `cookie store rejected a value: ${messageOf(error)}`);
+          await applySetCookies(activeContext, new URL(facts.url).origin, response.headers).catch(() => {
+            pushDiagnostic(state, "cookie store rejected a value");
           });
         }
         await route
@@ -813,7 +803,7 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
     } else if (error instanceof Stop) {
       recordFailure(state, error.failure, error.message);
     } else {
-      recordFailure(state, "INFRASTRUCTURE_ERROR", `unexpected engine failure: ${truncate(messageOf(error))}`);
+      recordFailure(state, "INFRASTRUCTURE_ERROR", "unexpected engine failure");
     }
     pushDiagnostic(state, `run failed: ${state.failure ?? "INFRASTRUCTURE_ERROR"}`);
   } finally {
@@ -833,6 +823,7 @@ export async function execute(job: Job, signal: AbortSignal): Promise<Result> {
 
   const failure = state.failure;
   return {
+    browserAcquired: browser !== undefined,
     status: failure === undefined ? "PASSED" : statusForFailure(failure),
     ...(failure === undefined ? {} : { error: failure }),
     ...(state.message === undefined ? {} : { message: redact(state.message, state.secrets) }),
